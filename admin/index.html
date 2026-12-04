@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>GEN FORWARD — Content Manager</title>
+  <!-- Load the CMS config from an absolute path, so it works whether the URL is /admin or /admin/ -->
+  <link href="/admin/config.yml" type="text/yaml" rel="cms-config-url">
   <style>
     /* Best-effort hide of the "Powered by Netlify" line on the Identity widget.
        Note: the widget renders in its own frame, so if this does not remove it,
