@@ -1,0 +1,78 @@
+backend:
+  name: git-gateway
+  branch: main
+
+media_folder: "images/uploads"
+public_folder: "/images/uploads"
+
+collections:
+  - name: "site"
+    label: "Website Content"
+    files:
+      - label: "Home page"
+        name: "content"
+        file: "data/site.yml"
+        format: yaml
+        fields:
+          - label: "Page meta"
+            name: "meta"
+            widget: object
+            fields:
+              - { label: "Browser title", name: "title", widget: string }
+              - { label: "Search / share description", name: "description", widget: text }
+
+          - label: "Hero (top of page)"
+            name: "hero"
+            widget: object
+            fields:
+              - { label: "Headline, first part", name: "title_lead", widget: string }
+              - { label: "Headline, accent (shown in orange)", name: "title_accent", widget: string }
+              - { label: "Subtitle", name: "subtitle", widget: text }
+              - { label: "Primary button text", name: "cta_primary", widget: string }
+              - { label: "Secondary button text", name: "cta_secondary", widget: string }
+
+          - label: "About"
+            name: "about"
+            widget: object
+            fields:
+              - { label: "Small label", name: "label", widget: string }
+              - { label: "Paragraph", name: "text", widget: text }
+
+          - { label: "Vision", name: "vision", widget: text }
+          - { label: "Mission", name: "mission", widget: text }
+
+          - { label: "Pillars heading", name: "pillars_heading", widget: string }
+          - { label: "Pillars sub-line", name: "pillars_sub", widget: string }
+          - label: "Pillars"
+            name: "pillars"
+            widget: list
+            summary: "{{fields.title}}"
+            fields:
+              - { label: "Icon (emoji or symbol)", name: "icon", widget: string }
+              - { label: "Title", name: "title", widget: string }
+              - { label: "Text", name: "text", widget: text }
+
+          - label: "Join / call to action"
+            name: "join"
+            widget: object
+            fields:
+              - { label: "Heading, first part", name: "heading_lead", widget: string }
+              - { label: "Heading, accent (shown in lime)", name: "heading_accent", widget: string }
+              - { label: "Text", name: "text", widget: text }
+              - { label: "Button text", name: "cta", widget: string }
+
+          - label: "Contact"
+            name: "contact"
+            widget: object
+            fields:
+              - { label: "Public email", name: "email", widget: string }
+
+          - label: "Social links (leave blank to hide a button)"
+            name: "socials"
+            widget: object
+            fields:
+              - { label: "Instagram URL", name: "instagram", widget: string, required: false }
+              - { label: "X (Twitter) URL", name: "x", widget: string, required: false }
+              - { label: "LinkedIn URL", name: "linkedin", widget: string, required: false }
+
+          - { label: "Footer line", name: "footer", widget: string }

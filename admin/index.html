@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>GEN FORWARD — Content Manager</title>
+  <style>
+    /* Best-effort hide of the "Powered by Netlify" line on the Identity widget.
+       Note: the widget renders in its own frame, so if this does not remove it,
+       the badge only ever appears on the login screen (not after sign-in), and
+       the clean alternative is switching the backend to GitHub auth. */
+    .netlify-identity-powered,
+    [class*="powered"] a[href*="netlify.com"],
+    a[href*="netlify.com"][target="_blank"][class*="owered"] { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- Netlify Identity: lets the team log in to edit content -->
+  <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+  <!-- Decap CMS (the maintained successor to Netlify CMS) -->
+  <script src="https://unpkg.com/decap-cms@3.3.3/dist/decap-cms.js"></script>
+</body>
+</html>
