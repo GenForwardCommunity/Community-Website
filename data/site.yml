@@ -1,0 +1,45 @@
+meta:
+  title: "GenF – Connect, Grow, Shape Tomorrow"
+  description: "Gen Forward is a community for young professionals to connect, grow, discover opportunities and make a difference. Connect. Grow. Shape Tomorrow."
+
+hero:
+  title_lead: "Connect. Grow."
+  title_accent: "Shape tomorrow."
+  subtitle: "Young professionals deserve more than just a career. Gen Forward is a space to connect, grow, discover opportunities and make a difference."
+  cta_primary: "Join GenF"
+  cta_secondary: "Our six pillars"
+
+about:
+  label: "About us"
+  text: "We are not just another networking group. We are building a generation of young people who are intentional about their careers, their personal lives, and the future of society."
+
+vision: "To become a globally recognised community empowering young professionals to thrive at work, live fulfilling lives, and create meaningful impact."
+
+mission: "To connect, empower, and inspire young professionals through learning, collaboration, meaningful experiences, and positive change."
+
+pillars_heading: "Six pillars of growth"
+pillars_sub: "Different backgrounds. Shared vision. One generation moving forward."
+pillars:
+  - { icon: "↗", title: "Career", text: "Build better careers and unlock professional opportunities." }
+  - { icon: "◆", title: "Future", text: "Explore AI, technology, and the future of work." }
+  - { icon: "☯", title: "Life", text: "Grow personally and find balance beyond the workplace." }
+  - { icon: "☺", title: "Social", text: "Make friends, network, play, laugh, and create memories. Share ideas, challenge perspectives, and have meaningful conversations." }
+  - { icon: "❦", title: "Green", text: "Champion sustainability and a healthier environment." }
+  - { icon: "♥", title: "Impact", text: "Give back and create positive change in our communities." }
+
+join:
+  heading_lead: "One generation moving"
+  heading_accent: "forward"
+  text: "Connect, grow, discover opportunities and make a difference with us."
+  cta: "Join GenF"
+
+contact:
+  email: "hello@genforward.net"
+
+# Leave a social link blank to hide its button.
+socials:
+  instagram: ""
+  x: ""
+  linkedin: ""
+
+footer: "© GenF 2026 · Connect, Grow, Shape tomorrow"
