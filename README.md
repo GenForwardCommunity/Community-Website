@@ -1,39 +1,38 @@
 # GEN FORWARD — Community Website
 
 The GEN FORWARD site (**genforward.net**). Static, brand-aligned, and **content-managed**: all copy
-lives in `data/site.yml` and the team edits it through `/admin`, no code required.
+lives in `public/data/site.yml` and the team edits it through `/admin`, no code required.
 
-Hosted free on **Cloudflare Pages**. The CMS editor logs in with **GitHub** (no Netlify, no watermark).
+Hosted free on **Cloudflare (Workers with static assets)**. The CMS editor logs in with **GitHub**
+(no Netlify, no watermark).
 
 ## Structure
-- `index.html` — page shell (layout + hero artwork)
-- `styles.css` — all styling. Brand: orange `#FF6B25`, purple `#6035C9`, lime `#C8F36A`, cream `#F8F5EF`, navy `#0B1F3A`; fonts Montserrat + Space Grotesk
-- `app.js` — loads `data/site.yml` and renders the page from it
-- `data/site.yml` — all editable content (single source of truth)
-- `admin/` — Decap CMS (the `/admin` editor) and its field config
-- `functions/` — Cloudflare Pages Functions `auth` + `callback`: the free GitHub-login broker for the CMS
+- `public/` — the static site Cloudflare serves
+  - `index.html`, `styles.css`, `app.js`, `og-image.png`
+  - `data/site.yml` — all editable content (single source of truth)
+  - `admin/` — Decap CMS (`/admin`) and its field config
+- `src/index.js` — the Worker. Serves `public/` and handles the GitHub login endpoints `/auth` and `/callback`
+- `wrangler.jsonc` — Cloudflare config (name, static assets binding)
 
 ## Edit content
-Go to `/admin`, click **Login with GitHub**, make changes, and Publish. Edits commit to
-`data/site.yml` and the site rebuilds automatically. Editors must have **write access to this repo**
-(add them as repo collaborators).
+Go to `/admin`, click **Login with GitHub**, make changes, Publish. Edits commit to
+`public/data/site.yml` and the site redeploys automatically. Editors need **write access to this repo**
+(add them as collaborators).
 
 ## Preview locally
-Content loads over HTTP, so run a local server (opening the file directly will not load the content):
 ```
-python -m http.server 8000
+npx wrangler dev
 ```
-then visit http://localhost:8000  (the `/admin` editor only works once deployed, since login needs the Pages Functions).
+(serves the site and the /auth /callback routes). A plain `python -m http.server public` also shows the
+site, but the CMS login needs the Worker.
 
-## Deploy (Cloudflare Pages, one-time)
-1. **Create a GitHub OAuth App** (GitHub → Settings → Developer settings → OAuth Apps):
-   - Homepage URL: `https://genforward.net`
-   - Authorization callback URL: `https://genforward.net/callback`
-   - Note the **Client ID** and generate a **Client secret**.
-2. **Cloudflare Pages → Create a project → Connect to Git** → this repo, branch `main`.
-   - Framework preset: none. Build command: empty. Build output directory: `/` (root).
-3. In the Pages project → **Settings → Environment variables**, add:
-   - `GITHUB_OAUTH_CLIENT_ID` = the OAuth app's Client ID
-   - `GITHUB_OAUTH_CLIENT_SECRET` = the OAuth app's Client secret
-4. **Custom domains → add `genforward.net`** (Cloudflare wires the DNS automatically since the domain is on Cloudflare). Remove the old Netlify DNS records.
-5. Redeploy. Then `/admin` works with GitHub login, and the site is served free from Cloudflare with no watermark.
+## Deploy (Cloudflare, one-time)
+1. **GitHub OAuth App** (GenForwardCommunity → Settings → Developer settings → OAuth Apps):
+   Homepage `https://genforward.net`, Callback `https://genforward.net/callback`. Copy the Client ID and a Client secret.
+2. **Cloudflare → Workers & Pages → Create application → From Git repository** → this repo (GenForwardCommunity/Community-Website), branch `main`. With `wrangler.jsonc` present it deploys the Worker + static assets automatically.
+3. In the Worker → **Settings → Variables and Secrets**, add:
+   - `GITHUB_OAUTH_CLIENT_ID`
+   - `GITHUB_OAUTH_CLIENT_SECRET`
+   Then redeploy.
+4. Worker → **Domains & Routes → add `genforward.net`** (and `www` if wanted). Remove the old Netlify DNS records.
+5. Add content editors as **repo collaborators**, then delete the Netlify project.
