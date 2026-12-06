@@ -1,6 +1,9 @@
 backend:
-  name: git-gateway
+  name: github
+  repo: GenForwardCommunity/Community-Website
   branch: main
+  base_url: https://genforward.net
+  auth_endpoint: auth
 
 media_folder: "images/uploads"
 public_folder: "/images/uploads"
