@@ -5,7 +5,7 @@ backend:
   base_url: https://genforward.net
   auth_endpoint: auth
 
-media_folder: "images/uploads"
+media_folder: "public/images/uploads"
 public_folder: "/images/uploads"
 
 collections:
@@ -14,7 +14,7 @@ collections:
     files:
       - label: "Home page"
         name: "content"
-        file: "data/site.yml"
+        file: "public/data/site.yml"
         format: yaml
         fields:
           - label: "Page meta"
