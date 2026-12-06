@@ -3,11 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>
-/* Netlify Identity invite/recovery/confirmation links land on the homepage with the token
-   in the URL hash. Forward them to /admin/, where the CMS login handles setting the password. */
-(function(){try{var h=location.hash||'';if(/\b(invite_token|recovery_token|confirmation_token|email_change_token)=/.test(h)){location.replace('/admin/'+h);}}catch(e){}})();
-</script>
 <title>GenF – Connect, Grow, Shape Tomorrow</title>
 <meta name="description" content="Gen Forward is a community for young professionals to connect, grow, discover opportunities and make a difference. Connect. Grow. Shape Tomorrow.">
 <link rel="canonical" href="https://genforward.net/">
@@ -16,10 +11,14 @@
 <meta property="og:site_name" content="Gen Forward">
 <meta property="og:title" content="Gen Forward: Connect. Grow. Shape Tomorrow.">
 <meta property="og:description" content="A community for young professionals to connect, grow, discover opportunities and make a difference.">
-<!-- TODO: add og:image (a hosted 1200x630 banner, e.g. https://genforward.net/og-image.png) once a logo/banner asset exists. -->
+<meta property="og:image" content="https://genforward.net/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gen Forward: Connect. Grow. Shape Tomorrow.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Gen Forward: Connect. Grow. Shape Tomorrow.">
 <meta name="twitter:description" content="A community for young professionals to connect, grow, discover opportunities and make a difference.">
+<meta name="twitter:image" content="https://genforward.net/og-image.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Ccircle%20cx='32'%20cy='32'%20r='30'%20fill='%236035C9'/%3E%3Ctext%20x='33'%20y='46'%20font-family='Arial,sans-serif'%20font-size='40'%20font-weight='900'%20font-style='italic'%20fill='%23FF6B25'%20text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

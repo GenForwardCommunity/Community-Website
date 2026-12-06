@@ -7,17 +7,10 @@
   <title>GEN FORWARD — Content Manager</title>
   <!-- Load the CMS config from an absolute path, so it works whether the URL is /admin or /admin/ -->
   <link href="/admin/config.yml" type="text/yaml" rel="cms-config-url">
-  <style>
-    /* Hide the Netlify Identity "Powered by Netlify" badge. It is injected as its
-       own iframe (#nl-badge-frame), so hide that element directly. */
-    #nl-badge-frame,
-    .netlify-identity-powered { display: none !important; }
-  </style>
 </head>
 <body>
-  <!-- Netlify Identity: lets the team log in to edit content -->
-  <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
-  <!-- Decap CMS (the maintained successor to Netlify CMS) -->
+  <!-- Decap CMS. Login is GitHub, handled by the /auth and /callback Cloudflare Pages Functions.
+       No Netlify Identity, so no "Powered by Netlify" badge. -->
   <script src="https://unpkg.com/decap-cms@3.3.3/dist/decap-cms.js"></script>
 </body>
 </html>
