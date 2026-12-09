@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Join GEN FORWARD</title>
+<meta name="description" content="Become a member of GEN FORWARD. Connect, grow, and shape tomorrow with young professionals.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Ccircle%20cx='32'%20cy='32'%20r='30'%20fill='%236035C9'/%3E%3Ctext%20x='33'%20y='46'%20font-family='Arial,sans-serif'%20font-size='40'%20font-weight='900'%20font-style='italic'%20fill='%23FF6B25'%20text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --orange:#FF6B25; --purple:#6035C9; --lime:#C8F36A; --cream:#F8F5EF; --navy:#0B1F3A; --card:#ffffff; --muted:#5a6473; --line:rgba(11,31,58,.18); }
+  *{box-sizing:border-box;margin:0}
+  body{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--cream);color:var(--navy);line-height:1.55}
+  .wrap{max-width:620px;margin:0 auto;padding:28px 18px 64px}
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+  .mk{width:46px;height:46px;flex:0 0 auto}
+  h1{font-family:'Montserrat',sans-serif;font-weight:800;font-size:clamp(1.8rem,5vw,2.4rem);letter-spacing:-.02em}
+  .lede{color:var(--muted);margin:10px 0 24px}
+  .lede em{font-style:normal;color:var(--orange);font-weight:600}
+  form{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+  .field{margin-bottom:16px}
+  label{display:block;font-weight:600;font-size:.92rem;margin-bottom:6px}
+  label .req{color:var(--orange)}
+  input,select,textarea{width:100%;font:inherit;color:var(--navy);background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:11px 13px}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--purple)}
+  textarea{min-height:80px;resize:vertical}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .consent{display:flex;gap:10px;align-items:flex-start;background:rgba(96,53,201,.06);border:1px solid rgba(96,53,201,.2);border-radius:12px;padding:12px 14px;margin:18px 0}
+  .consent input{width:18px;height:18px;margin-top:2px;flex:0 0 auto}
+  .consent label{font-weight:400;font-size:.88rem;color:var(--muted);margin:0}
+  .btn{width:100%;background:var(--orange);color:#0B1F3A;font-family:'Montserrat',sans-serif;font-weight:800;font-size:1rem;border:none;border-radius:12px;padding:14px;cursor:pointer}
+  .btn:hover{filter:brightness(1.03)} .btn:disabled{opacity:.6;cursor:default}
+  .msg{margin-top:14px;font-size:.9rem}
+  .msg.err{color:#c0392b}
+  .done{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:34px 24px;text-align:center}
+  .done h2{font-family:'Montserrat',sans-serif;font-size:1.5rem;margin-bottom:10px}
+  .done p{color:var(--muted)}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;margin-top:22px}
+  footer a{color:var(--orange);text-decoration:none}
+  @media(max-width:520px){ .two{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#6035C9"/><text x="33" y="46" font-family="Montserrat,Arial,sans-serif" font-size="40" font-weight="800" font-style="italic" fill="#FF6B25" text-anchor="middle">F</text></svg>
+    <div><h1>Join GEN FORWARD</h1></div>
+  </div>
+  <p class="lede">Young professionals deserve more than a career. Join a community to <em>connect, grow and shape tomorrow</em>. Fill the form below and we will welcome you in.</p>
+
+  <form id="joinForm" novalidate>
+    <div class="field">
+      <label for="full_name">Full name <span class="req">*</span></label>
+      <input id="full_name" name="full_name" type="text" autocomplete="name" required>
+    </div>
+    <div class="two">
+      <div class="field">
+        <label for="age_range">Age range <span class="req">*</span></label>
+        <select id="age_range" name="age_range" required>
+          <option value="">Select</option>
+          <option>18 to 24</option>
+          <option>25 to 30</option>
+          <option>31 to 35</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="gender">Gender <span class="req">*</span></label>
+        <select id="gender" name="gender" required>
+          <option value="">Select</option>
+          <option>Female</option>
+          <option>Male</option>
+          <option>Prefer not to say</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="location">Residential location (city, state) <span class="req">*</span></label>
+      <input id="location" name="location" type="text" placeholder="e.g. Lagos, Nigeria" required>
+    </div>
+    <div class="two">
+      <div class="field">
+        <label for="phone">Phone number <span class="req">*</span></label>
+        <input id="phone" name="phone" type="tel" autocomplete="tel" required>
+      </div>
+      <div class="field">
+        <label for="email">Email address <span class="req">*</span></label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+      </div>
+    </div>
+    <div class="field">
+      <label for="occupation">Occupation or profession <span class="req">*</span></label>
+      <input id="occupation" name="occupation" type="text" placeholder="e.g. Data Analyst, Student, Entrepreneur" required>
+    </div>
+    <div class="field">
+      <label for="reason">Why do you want to join, and what do you hope to get from GEN FORWARD? <span class="req">*</span></label>
+      <textarea id="reason" name="reason" required></textarea>
+    </div>
+    <div class="field">
+      <label for="skills">Your skills, interests and areas you can contribute <span class="req">*</span></label>
+      <textarea id="skills" name="skills" required></textarea>
+    </div>
+
+    <div class="consent">
+      <input id="consent" name="consent" type="checkbox" required>
+      <label for="consent">I consent to GEN FORWARD collecting and using my personal information and photographs, where applicable, for community purposes and in line with its privacy practices. <span class="req">*</span></label>
+    </div>
+
+    <button class="btn" type="submit" id="submitBtn">Join GEN FORWARD</button>
+    <div class="msg err" id="errMsg" hidden></div>
+  </form>
+
+  <div class="done" id="done">
+    <h2>Welcome to the family 🧡</h2>
+    <p>Your application is in. We will review it and reach out to welcome you properly. In the meantime, get ready to connect, grow and shape tomorrow. 🚀</p>
+  </div>
+
+  <footer>GEN FORWARD · Connect. Grow. Shape Tomorrow. · <a href="/">genforward.net</a></footer>
+</div>
+
+<script>
+(function(){
+  var form = document.getElementById('joinForm');
+  var btn = document.getElementById('submitBtn');
+  var err = document.getElementById('errMsg');
+  var done = document.getElementById('done');
+
+  function showErr(m){ err.textContent = m; err.hidden = false; }
+
+  form.addEventListener('submit', async function(e){
+    e.preventDefault();
+    err.hidden = true;
+    if (!form.checkValidity()){ form.reportValidity(); return; }
+    if (!document.getElementById('consent').checked){ showErr('Please tick the consent box to continue.'); return; }
+
+    var data = {};
+    new FormData(form).forEach(function(v,k){ data[k] = v; });
+    data.consent = true;
+
+    btn.disabled = true; btn.textContent = 'Submitting...';
+    try {
+      var res = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      var j = await res.json().catch(function(){ return {}; });
+      if (res.ok && j.ok){
+        form.style.display = 'none';
+        done.style.display = 'block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        showErr((j && j.error) ? j.error : 'Something went wrong. Please try again.');
+      }
+    } catch(_){
+      showErr('Network error. Please check your connection and try again.');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Join GEN FORWARD';
+    }
+  });
+})();
+</script>
+</body>
+</html>
