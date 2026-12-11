@@ -64,7 +64,7 @@ async function ensureSchema(env) {
       "status TEXT DEFAULT 'pending', tier TEXT, reviewed_at TEXT, " +
       "activation_token TEXT, activated_at TEXT, password_hash TEXT, password_salt TEXT, " +
       "role TEXT DEFAULT 'member', show_in_directory INTEGER DEFAULT 1, bio TEXT, can_review INTEGER DEFAULT 0, " +
-      "social_platform TEXT, welcomed_at TEXT)"
+      "social_platform TEXT, welcomed_at TEXT, tag TEXT, avatar_url TEXT, quote TEXT)"
   ).run();
   const alters = [
     "ALTER TABLE members ADD COLUMN social_link TEXT",
@@ -81,11 +81,15 @@ async function ensureSchema(env) {
     "ALTER TABLE members ADD COLUMN can_review INTEGER DEFAULT 0",
     "ALTER TABLE members ADD COLUMN social_platform TEXT",
     "ALTER TABLE members ADD COLUMN welcomed_at TEXT",
+    "ALTER TABLE members ADD COLUMN tag TEXT",
+    "ALTER TABLE members ADD COLUMN avatar_url TEXT",
+    "ALTER TABLE members ADD COLUMN quote TEXT",
+    "ALTER TABLE announcements ADD COLUMN image_url TEXT",
   ];
-  for (const a of alters) { try { await env.DB.prepare(a).run(); } catch (_) {} }
   await env.DB.prepare(
-    "CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, author_id INTEGER, author_name TEXT, title TEXT, body TEXT, pinned INTEGER DEFAULT 0)"
+    "CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, author_id INTEGER, author_name TEXT, title TEXT, body TEXT, pinned INTEGER DEFAULT 0, image_url TEXT)"
   ).run();
+  for (const a of alters) { try { await env.DB.prepare(a).run(); } catch (_) {} }
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS reactions (id INTEGER PRIMARY KEY AUTOINCREMENT, announcement_id INTEGER, member_id INTEGER, emoji TEXT, created_at TEXT)"
   ).run();
@@ -372,7 +376,9 @@ async function currentMember(request, env) {
   if (!timingSafeEqual(sig, expected)) return null;
   await ensureSchema(env);
   const row = (await env.DB.prepare("SELECT * FROM members WHERE id=?").bind(parseInt(id, 10)).all()).results[0];
-  if (!row || !row.activated_at) return null;
+  // Access is tied to an approved + activated account. Moving a member back to
+  // pending or rejecting them revokes their access immediately (even mid-session).
+  if (!row || !row.activated_at || row.status !== "approved") return null;
   row.effective_role = effectiveRole(row, env);
   return row;
 }
@@ -383,7 +389,8 @@ function publicMember(m) {
     id: m.id, full_name: m.full_name, email: m.email, role: role,
     tier: m.tier, occupation: m.occupation, location: m.location, skills: m.skills,
     social_link: m.social_link, bio: m.bio || "", age_range: m.age_range,
-    show_in_directory: !!m.show_in_directory,
+    show_in_directory: !!m.show_in_directory, tag: m.tag || "",
+    avatar_url: m.avatar_url || "", quote: m.quote || "",
     can_review: !!m.can_review, is_reviewer: role === "superadmin" || !!m.can_review,
   };
 }
@@ -423,6 +430,9 @@ async function appLogin(request, env) {
   if (!row || !(await verifyPassword(password, row.password_salt, row.password_hash))) {
     return json({ ok: false, error: "Wrong email or password." }, 401);
   }
+  if (row.status !== "approved") {
+    return json({ ok: false, error: "This account is not active. Please contact the Community & Membership team." }, 403);
+  }
   return json({ ok: true }, 200, { "Set-Cookie": await setMemberCookie(row.id, env) });
 }
 
@@ -441,7 +451,15 @@ async function appUpdateProfile(request, env) {
   const bio = String(body.bio || "").slice(0, 600);
   const social = String(body.social_link || "").slice(0, 300);
   const show = body.show_in_directory ? 1 : 0;
-  await env.DB.prepare("UPDATE members SET bio=?, social_link=?, show_in_directory=? WHERE id=?").bind(bio, social, show, me.id).run();
+  const quote = String(body.quote || "").slice(0, 200);
+  const avatar = String(body.avatar_url || "").slice(0, 300);
+  // Everyone can set photo, bio, quote, social, directory opt-in. The community
+  // tag (e.g. "Brand & Comms Lead") can be set only by staff.
+  await env.DB.prepare("UPDATE members SET bio=?, social_link=?, show_in_directory=?, quote=?, avatar_url=? WHERE id=?")
+    .bind(bio, social, show, quote, avatar, me.id).run();
+  if (isStaff(me.effective_role) && body.tag !== undefined) {
+    await env.DB.prepare("UPDATE members SET tag=? WHERE id=?").bind(String(body.tag || "").slice(0, 60), me.id).run();
+  }
   return json({ ok: true });
 }
 
@@ -449,11 +467,12 @@ async function appDirectory(request, env) {
   const me = await currentMember(request, env);
   if (!me) return json({ ok: false, error: "unauthorized" }, 401);
   const rows = (await env.DB.prepare(
-    "SELECT id, full_name, email, role, occupation, location, skills, social_link, bio FROM members WHERE show_in_directory=1 AND activated_at IS NOT NULL ORDER BY full_name"
+    "SELECT id, full_name, email, role, occupation, location, skills, social_link, bio, tag, avatar_url, quote FROM members WHERE show_in_directory=1 AND activated_at IS NOT NULL AND status='approved' ORDER BY full_name"
   ).all()).results || [];
   const members = rows.map((r) => ({
     full_name: r.full_name, role: effectiveRole(r, env), occupation: r.occupation,
-    location: r.location, skills: r.skills, social_link: r.social_link, bio: r.bio || "",
+    location: r.location, skills: r.skills, social_link: r.social_link, bio: r.bio || "", tag: r.tag || "",
+    avatar_url: r.avatar_url || "", quote: r.quote || "",
   }));
   return json({ ok: true, members });
 }
@@ -475,10 +494,14 @@ async function reactionSummary(env, ids, meId) {
 async function appAnnouncements(request, env) {
   const me = await currentMember(request, env);
   if (!me) return json({ ok: false, error: "unauthorized" }, 401);
-  const rows = (await env.DB.prepare("SELECT * FROM announcements ORDER BY pinned DESC, created_at DESC").all()).results || [];
+  const rows = (await env.DB.prepare(
+    "SELECT a.*, m.tag AS author_tag, m.role AS author_role, m.email AS author_email, m.avatar_url AS author_photo FROM announcements a LEFT JOIN members m ON m.id = a.author_id ORDER BY a.pinned DESC, a.created_at DESC"
+  ).all()).results || [];
   const summary = await reactionSummary(env, rows.map((r) => r.id), me.id);
   const list = rows.map((r) => ({
     id: r.id, created_at: r.created_at, author_name: r.author_name, title: r.title, body: r.body,
+    image_url: r.image_url || "", author_tag: r.author_tag || "", author_photo: r.author_photo || "",
+    author_role: effectiveRole({ email: r.author_email, role: r.author_role }, env),
     pinned: !!r.pinned, reactions: (summary[r.id] && summary[r.id].counts) || {}, mine: (summary[r.id] && summary[r.id].mine) || {},
   }));
   return json({ ok: true, announcements: list, emojis: EMOJIS, role: me.effective_role });
@@ -492,6 +515,7 @@ async function appPostAnnouncement(request, env) {
   const title = String(body.title || "").trim().slice(0, 140);
   const text = String(body.body || "").trim().slice(0, 4000);
   const pinned = body.pinned ? 1 : 0;
+  const imageUrl = String(body.image_url || "").slice(0, 300);
   if (body.action === "delete") {
     if (!id) return json({ ok: false, error: "Bad request." }, 400);
     await env.DB.prepare("DELETE FROM announcements WHERE id=?").bind(id).run();
@@ -500,12 +524,40 @@ async function appPostAnnouncement(request, env) {
   }
   if (!title || !text) return json({ ok: false, error: "A title and a message are both needed." }, 400);
   if (id) {
-    await env.DB.prepare("UPDATE announcements SET title=?, body=?, pinned=? WHERE id=?").bind(title, text, pinned, id).run();
+    await env.DB.prepare("UPDATE announcements SET title=?, body=?, pinned=?, image_url=? WHERE id=?").bind(title, text, pinned, imageUrl, id).run();
   } else {
-    await env.DB.prepare("INSERT INTO announcements (created_at, author_id, author_name, title, body, pinned) VALUES (?,?,?,?,?,?)")
-      .bind(new Date().toISOString(), me.id, me.full_name, title, text, pinned).run();
+    await env.DB.prepare("INSERT INTO announcements (created_at, author_id, author_name, title, body, pinned, image_url) VALUES (?,?,?,?,?,?,?)")
+      .bind(new Date().toISOString(), me.id, me.full_name, title, text, pinned, imageUrl).run();
   }
   return json({ ok: true });
+}
+
+// Image upload (any member: profile photos; staff: announcement images). Stored in the MEDIA R2 bucket.
+async function appUpload(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.MEDIA) return json({ ok: false, error: "Image upload is not set up yet. Add the R2 bucket binding MEDIA in Cloudflare." }, 503);
+  const ct = request.headers.get("Content-Type") || "";
+  if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(ct)) return json({ ok: false, error: "Please upload a PNG, JPG, WEBP or GIF image." }, 400);
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > 6 * 1024 * 1024) return json({ ok: false, error: "Image is too large (max 6 MB). It should already be resized." }, 413);
+  const ext = ct.split("/")[1].replace("jpeg", "jpg");
+  const key = "ann/" + crypto.randomUUID() + "." + ext;
+  await env.MEDIA.put(key, buf, { httpMetadata: { contentType: ct } });
+  return json({ ok: true, url: "/api/app/media/" + key });
+}
+
+async function appMedia(request, env, p) {
+  if (!env.MEDIA) return new Response("Not found", { status: 404 });
+  const key = p.replace(/^\/api\/app\/media\//, "");
+  if (!key || key.indexOf("..") >= 0) return new Response("Not found", { status: 404 });
+  const obj = await env.MEDIA.get(key);
+  if (!obj) return new Response("Not found", { status: 404 });
+  const headers = new Headers();
+  headers.set("Content-Type", (obj.httpMetadata && obj.httpMetadata.contentType) || "application/octet-stream");
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  if (obj.httpEtag) headers.set("ETag", obj.httpEtag);
+  return new Response(obj.body, { headers });
 }
 
 async function appReact(request, env) {
@@ -525,8 +577,8 @@ async function appReact(request, env) {
 async function appMembersAdmin(request, env) {
   const me = await currentMember(request, env);
   if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
-  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation, can_review FROM members WHERE activated_at IS NOT NULL ORDER BY full_name").all()).results || [];
-  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation, can_review: !!r.can_review }));
+  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation, can_review, tag, avatar_url FROM members WHERE activated_at IS NOT NULL AND status='approved' ORDER BY full_name").all()).results || [];
+  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation, can_review: !!r.can_review, tag: r.tag || "", avatar_url: r.avatar_url || "" }));
   return json({ ok: true, members, me_role: me.effective_role });
 }
 
@@ -643,6 +695,8 @@ export default {
     if (p === "/api/app/directory" && method === "GET") return appDirectory(request, env);
     if (p === "/api/app/announcements" && method === "GET") return appAnnouncements(request, env);
     if (p === "/api/app/announcements" && method === "POST") return appPostAnnouncement(request, env);
+    if (p === "/api/app/upload" && method === "POST") return appUpload(request, env);
+    if (p.startsWith("/api/app/media/") && method === "GET") return appMedia(request, env, p);
     if (p === "/api/app/react" && method === "POST") return appReact(request, env);
     if (p === "/api/app/members-admin" && method === "GET") return appMembersAdmin(request, env);
     if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
@@ -658,6 +712,9 @@ export default {
     // Cloudflare's trailing-slash handling instead of double-prefixing).
     if (url.hostname.startsWith("app.") && !p.startsWith("/api/")) {
       if (p === "/app" || p.startsWith("/app/")) return env.ASSETS.fetch(request);
+      // Root-level static files (logo, favicon, css, js) resolve straight from assets
+      // so references like /genf-logo.webp work on the app subdomain too.
+      if (/\.[a-zA-Z0-9]+$/.test(p)) return env.ASSETS.fetch(request);
       const to = new URL(url);
       to.pathname = p === "/" ? "/app/" : "/app" + p;
       return Response.redirect(to.toString(), 302);
