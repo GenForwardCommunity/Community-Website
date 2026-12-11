@@ -132,8 +132,10 @@
   var list=document.getElementById('list'), tabs=document.getElementById('tabs');
   var current='pending';
 
-  // Fill in your members space invite link here (e.g. WhatsApp Community link).
-  var COMMUNITY_LINK='[paste the members community invite link here]';
+  // Base URL of the members platform. Once account activation is built, the console will
+  // append each member's unique activation token (e.g. .../activate?token=XYZ).
+  var ACTIVATION_BASE='https://app.genforward.net/activate';
+  function activationLink(m){ return m.activation_token ? (ACTIVATION_BASE+'?token='+encodeURIComponent(m.activation_token)) : ACTIVATION_BASE; }
 
   function show(view){ loginView.hidden=view!=='login'; appView.hidden=view!=='app'; }
 
@@ -179,14 +181,14 @@
   }
 
   function welcomeMailto(m){
-    var subject='Welcome to GEN FORWARD 🧡';
-    var body='Dear '+(m.full_name||'')+',\n\n'
-      +'It is our pleasure to officially welcome you to GEN FORWARD.\n\n'
-      +'We are delighted to have you join our community, a platform committed to fostering personal development, '
-      +'professional growth, meaningful connections, collaboration and shared opportunities.\n\n'
-      +'To get started, kindly join our members space using the link below:\n'+COMMUNITY_LINK+'\n\n'
-      +'Once again, welcome to GEN FORWARD. We look forward to a rewarding and impactful experience together.\n\n'
-      +'Warm regards,\nCommunity and Membership Team';
+    var first=(m.full_name||'').trim().split(/\s+/)[0]||'there';
+    var subject='You are in. Welcome to GEN FORWARD 🧡';
+    var body='Hi '+first+',\n\n'
+      +'You are in. Welcome to GEN FORWARD.\n\n'
+      +'Activate your member account with your personal link:\n'+activationLink(m)+'\n\n'
+      +'Inside you can meet other members and find collaborators, get first access to our events, '
+      +'opportunities and partner openings, and share what you are building and what you need.\n\n'
+      +'See you inside.\nGEN FORWARD. Connect. Grow. Shape tomorrow.';
     return 'mailto:'+encodeURIComponent(m.email||'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
   }
 
