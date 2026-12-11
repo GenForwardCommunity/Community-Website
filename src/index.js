@@ -458,12 +458,15 @@ export default {
     if (p === "/api/app/members-admin" && method === "GET") return appMembersAdmin(request, env);
     if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
 
-    // app.genforward.net serves the members app from /app/*
+    // app.genforward.net serves the members app from /app/*.
+    // Redirect non-API, non-/app paths to the /app-prefixed path, then serve
+    // straight from assets (passing the original request so it resolves against
+    // Cloudflare's trailing-slash handling instead of double-prefixing).
     if (url.hostname.startsWith("app.") && !p.startsWith("/api/")) {
-      const target = p === "/" ? "/app/" : "/app" + p;
-      const rurl = new URL(url);
-      rurl.pathname = target;
-      return env.ASSETS.fetch(new Request(rurl.toString(), request));
+      if (p === "/app" || p.startsWith("/app/")) return env.ASSETS.fetch(request);
+      const to = new URL(url);
+      to.pathname = p === "/" ? "/app/" : "/app" + p;
+      return Response.redirect(to.toString(), 302);
     }
 
     return env.ASSETS.fetch(request);
