@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Activate your account · GEN FORWARD</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="https://genforward.net/favicon.ico" sizes="any">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --orange:#FF6B25; --purple:#6035C9; --lime:#C8F36A; --cream:#F8F5EF; --navy:#0B1F3A; --muted:#5a6473; --line:rgba(11,31,58,.18); }
+  *{box-sizing:border-box;margin:0}
+  body{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--cream);color:var(--navy);line-height:1.55;
+    display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px 24px;max-width:420px;width:100%}
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .mk{width:46px;height:46px;flex:0 0 auto}
+  h1{font-family:'Montserrat',sans-serif;font-weight:800;font-size:1.5rem}
+  p.lede{color:var(--muted);margin:6px 0 20px;font-size:.95rem}
+  label{display:block;font-weight:600;font-size:.9rem;margin:0 0 6px}
+  input{width:100%;font:inherit;color:var(--navy);background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:14px}
+  input:focus{outline:none;border-color:var(--purple)}
+  .btn{width:100%;background:var(--orange);color:#0B1F3A;font-family:'Montserrat',sans-serif;font-weight:800;border:none;border-radius:12px;padding:13px;cursor:pointer}
+  .btn:disabled{opacity:.6;cursor:default}
+  .msg{margin-top:12px;font-size:.9rem;min-height:18px}
+  .msg.err{color:#c0392b} .msg.ok{color:#1b7a3d}
+  .center{text-align:center}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="top">
+    <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#6035C9"/><text x="33" y="46" font-family="Montserrat,Arial,sans-serif" font-size="40" font-weight="800" font-style="italic" fill="#FF6B25" text-anchor="middle">F</text></svg>
+    <h1>Activate your account</h1>
+  </div>
+  <div id="body"><p class="lede">Checking your link…</p></div>
+</div>
+<script>
+(function(){
+  var body=document.getElementById('body');
+  var token=new URLSearchParams(location.search).get('token')||'';
+
+  function invalid(msg){
+    body.innerHTML='<p class="lede">'+(msg||'This activation link is invalid or has already been used.')+'</p>'+
+      '<p class="center"><a href="/">Go to sign in</a></p>';
+  }
+
+  if(!token){ invalid('This activation link is missing its code.'); return; }
+
+  fetch('/api/app/activate?token='+encodeURIComponent(token)).then(function(r){return r.json();}).then(function(j){
+    if(!j.ok){ invalid(j.error); return; }
+    var first=(j.full_name||'').split(' ')[0];
+    body.innerHTML=
+      '<p class="lede">Welcome '+escapeHtml(first)+'. Set a password to activate your GEN FORWARD member account.</p>'+
+      '<form id="f">'+
+      '<label for="pw">Create a password</label>'+
+      '<input id="pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>'+
+      '<label for="pw2">Confirm password</label>'+
+      '<input id="pw2" type="password" autocomplete="new-password" required>'+
+      '<button class="btn" id="go" type="submit">Activate account</button>'+
+      '<div class="msg err" id="m"></div>'+
+      '</form>';
+    document.getElementById('f').addEventListener('submit', submit);
+  }).catch(function(){ invalid('Could not reach the server. Please try again.'); });
+
+  function submit(e){
+    e.preventDefault();
+    var m=document.getElementById('m'), go=document.getElementById('go');
+    var pw=document.getElementById('pw').value, pw2=document.getElementById('pw2').value;
+    m.textContent='';
+    if(pw.length<8){ m.textContent='Use at least 8 characters.'; return; }
+    if(pw!==pw2){ m.textContent='The two passwords do not match.'; return; }
+    go.disabled=true; go.textContent='Activating…';
+    fetch('/api/app/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:token,password:pw})})
+      .then(function(r){return r.json();}).then(function(j){
+        if(j.ok){ location.href='/'; }
+        else { m.textContent=j.error||'Could not activate.'; go.disabled=false; go.textContent='Activate account'; }
+      }).catch(function(){ m.textContent='Network error. Try again.'; go.disabled=false; go.textContent='Activate account'; });
+  }
+
+  function escapeHtml(s){ var d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+})();
+</script>
+</body>
+</html>

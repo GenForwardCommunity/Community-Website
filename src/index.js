@@ -1,14 +1,97 @@
 // Cloudflare Worker for GEN FORWARD.
-// Static files in /public are served automatically via the ASSETS binding.
-// This Worker only handles the CMS GitHub login endpoints: /auth and /callback.
-// Requires secrets: GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET.
+// Static files in /public are served via the ASSETS binding.
+// Handles:
+//   - CMS GitHub login:        /auth, /callback        (secrets: GITHUB_OAUTH_CLIENT_ID/SECRET)
+//   - Membership registration: POST /api/register      (D1 binding "DB")
+//   - Review console:          /api/admin/*  + /review  (secret: ADMIN_PASSWORD)
+//   - Members platform (app.genforward.net): /api/app/* + /app/*
+//       secrets/vars: SESSION_SECRET (optional, falls back to ADMIN_PASSWORD),
+//                     SUPERADMIN_EMAILS (comma-separated founder emails = permanent super admins)
 
 const PROVIDER = "github";
+const EMOJIS = ["❤️", "👍", "🎉", "🔥", "👏"];
+
+/* ---------- small helpers ---------- */
+
+function json(obj, status = 200, extraHeaders) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(extraHeaders || {}) },
+  });
+}
+
+async function sign(value, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=+$/, "");
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let out = 0;
+  for (let i = 0; i < a.length; i++) out |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return out === 0;
+}
+
+function bytesToB64(bytes) { return btoa(String.fromCharCode(...bytes)); }
+function b64ToBytes(b64) { const bin = atob(b64); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+
+async function hashPassword(password, saltB64) {
+  const salt = saltB64 ? b64ToBytes(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), { name: "PBKDF2" }, false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, key, 256);
+  return { salt: bytesToB64(salt), hash: bytesToB64(new Uint8Array(bits)) };
+}
+async function verifyPassword(password, saltB64, hashB64) {
+  if (!saltB64 || !hashB64) return false;
+  const { hash } = await hashPassword(password, saltB64);
+  return timingSafeEqual(hash, hashB64);
+}
+
+/* ---------- schema ---------- */
+
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS members (" +
+      "id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, " +
+      "full_name TEXT, age_range TEXT, gender TEXT, location TEXT, " +
+      "phone TEXT, email TEXT, occupation TEXT, social_link TEXT, " +
+      "reason TEXT, skills TEXT, consent INTEGER, " +
+      "status TEXT DEFAULT 'pending', tier TEXT, reviewed_at TEXT, " +
+      "activation_token TEXT, activated_at TEXT, password_hash TEXT, password_salt TEXT, " +
+      "role TEXT DEFAULT 'member', show_in_directory INTEGER DEFAULT 1, bio TEXT)"
+  ).run();
+  const alters = [
+    "ALTER TABLE members ADD COLUMN social_link TEXT",
+    "ALTER TABLE members ADD COLUMN status TEXT DEFAULT 'pending'",
+    "ALTER TABLE members ADD COLUMN tier TEXT",
+    "ALTER TABLE members ADD COLUMN reviewed_at TEXT",
+    "ALTER TABLE members ADD COLUMN activation_token TEXT",
+    "ALTER TABLE members ADD COLUMN activated_at TEXT",
+    "ALTER TABLE members ADD COLUMN password_hash TEXT",
+    "ALTER TABLE members ADD COLUMN password_salt TEXT",
+    "ALTER TABLE members ADD COLUMN role TEXT DEFAULT 'member'",
+    "ALTER TABLE members ADD COLUMN show_in_directory INTEGER DEFAULT 1",
+    "ALTER TABLE members ADD COLUMN bio TEXT",
+  ];
+  for (const a of alters) { try { await env.DB.prepare(a).run(); } catch (_) {} }
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, author_id INTEGER, author_name TEXT, title TEXT, body TEXT, pinned INTEGER DEFAULT 0)"
+  ).run();
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS reactions (id INTEGER PRIMARY KEY AUTOINCREMENT, announcement_id INTEGER, member_id INTEGER, emoji TEXT, created_at TEXT)"
+  ).run();
+  schemaReady = true;
+}
+
+/* ---------- CMS GitHub OAuth (unchanged) ---------- */
 
 function authRedirect(env, url) {
-  if (!env.GITHUB_OAUTH_CLIENT_ID) {
-    return new Response("Missing GITHUB_OAUTH_CLIENT_ID", { status: 500 });
-  }
+  if (!env.GITHUB_OAUTH_CLIENT_ID) return new Response("Missing GITHUB_OAUTH_CLIENT_ID", { status: 500 });
   const state = crypto.randomUUID();
   const gh = new URL("https://github.com/login/oauth/authorize");
   gh.searchParams.set("client_id", env.GITHUB_OAUTH_CLIENT_ID);
@@ -17,10 +100,7 @@ function authRedirect(env, url) {
   gh.searchParams.set("state", state);
   return new Response(null, {
     status: 302,
-    headers: {
-      Location: gh.toString(),
-      "Set-Cookie": `csrf_state=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
-    },
+    headers: { Location: gh.toString(), "Set-Cookie": `csrf_state=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600` },
   });
 }
 
@@ -30,7 +110,6 @@ async function authCallback(request, env, url) {
   const cookie = request.headers.get("Cookie") || "";
   const m = cookie.match(/(?:^|;\s*)csrf_state=([^;]+)/);
   const savedState = m ? m[1] : null;
-
   const page = (message) => {
     const safe = JSON.stringify(message);
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>
@@ -44,83 +123,349 @@ async function authCallback(request, env, url) {
 </script>
 <p>Completing sign-in. You can close this window.</p>
 </body></html>`;
-    return new Response(html, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Set-Cookie": "csrf_state=; Path=/; Max-Age=0",
-      },
-    });
+    return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "csrf_state=; Path=/; Max-Age=0" } });
   };
-
   if (!code || !returnedState || !savedState || returnedState !== savedState) {
     return page(`authorization:${PROVIDER}:error:${JSON.stringify({ message: "Invalid state or missing code" })}`);
   }
-
   const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", "User-Agent": "genforward-cms" },
-    body: JSON.stringify({
-      client_id: env.GITHUB_OAUTH_CLIENT_ID,
-      client_secret: env.GITHUB_OAUTH_CLIENT_SECRET,
-      code,
-      redirect_uri: `${url.origin}/callback`,
-    }),
+    body: JSON.stringify({ client_id: env.GITHUB_OAUTH_CLIENT_ID, client_secret: env.GITHUB_OAUTH_CLIENT_SECRET, code, redirect_uri: `${url.origin}/callback` }),
   });
   const data = await tokenRes.json();
-  if (data && data.access_token) {
-    return page(`authorization:${PROVIDER}:success:${JSON.stringify({ token: data.access_token, provider: PROVIDER })}`);
-  }
+  if (data && data.access_token) return page(`authorization:${PROVIDER}:success:${JSON.stringify({ token: data.access_token, provider: PROVIDER })}`);
   return page(`authorization:${PROVIDER}:error:${JSON.stringify(data || { message: "No token" })}`);
 }
 
-function json(obj, status = 200) {
-  return new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
-}
+/* ---------- membership registration ---------- */
 
-// Membership registration: /api/register (POST). Stores to the D1 binding "DB" when present.
 async function handleRegister(request, env) {
   let data;
-  try {
-    data = await request.json();
-  } catch (_) {
-    return json({ ok: false, error: "Invalid submission." }, 400);
-  }
-
+  try { data = await request.json(); } catch (_) { return json({ ok: false, error: "Invalid submission." }, 400); }
   const required = ["full_name", "age_range", "location", "phone", "email", "occupation", "reason", "skills"];
-  for (const k of required) {
-    if (!data[k] || !String(data[k]).trim()) return json({ ok: false, error: "Please fill all required fields." }, 400);
-  }
+  for (const k of required) if (!data[k] || !String(data[k]).trim()) return json({ ok: false, error: "Please fill all required fields." }, 400);
   if (!data.consent) return json({ ok: false, error: "Consent is required to join." }, 400);
 
   if (env.DB) {
     try {
+      await ensureSchema(env);
       await env.DB.prepare(
-        "CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, full_name TEXT, age_range TEXT, gender TEXT, location TEXT, phone TEXT, email TEXT, occupation TEXT, reason TEXT, skills TEXT, consent INTEGER)"
-      ).run();
-      await env.DB.prepare(
-        "INSERT INTO members (created_at, full_name, age_range, gender, location, phone, email, occupation, reason, skills, consent) VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+        "INSERT INTO members (created_at, full_name, age_range, gender, location, phone, email, occupation, social_link, reason, skills, consent, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'pending')"
       ).bind(
-        new Date().toISOString(),
-        data.full_name, data.age_range, data.gender || "", data.location,
-        data.phone, data.email, data.occupation, data.reason, data.skills, 1
+        new Date().toISOString(), data.full_name, data.age_range, data.gender || "", data.location,
+        data.phone, data.email, data.occupation, data.social_link || "", data.reason, data.skills, 1
       ).run();
-    } catch (_) {
-      return json({ ok: false, error: "Could not save right now. Please try again." }, 500);
-    }
+    } catch (_) { return json({ ok: false, error: "Could not save right now. Please try again." }, 500); }
     return json({ ok: true, stored: true });
   }
-
-  // No database bound yet (review mode): accept the submission without storing it.
   return json({ ok: true, stored: false });
 }
+
+/* ---------- review console auth (shared password) ---------- */
+
+const ADMIN_SESSION = "genf-admin-v1";
+
+async function isAdminAuthed(request, env) {
+  if (!env.ADMIN_PASSWORD) return false;
+  const cookie = request.headers.get("Cookie") || "";
+  const m = cookie.match(/(?:^|;\s*)genf_admin=([^;]+)/);
+  if (!m) return false;
+  const expected = await sign(ADMIN_SESSION, env.ADMIN_PASSWORD);
+  return timingSafeEqual(decodeURIComponent(m[1]), expected);
+}
+
+async function adminLogin(request, env) {
+  if (!env.ADMIN_PASSWORD) return json({ ok: false, error: "Review console is not configured yet." }, 503);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  if (!body || !timingSafeEqual(String(body.password || ""), env.ADMIN_PASSWORD)) return json({ ok: false, error: "Wrong password." }, 401);
+  const token = await sign(ADMIN_SESSION, env.ADMIN_PASSWORD);
+  return json({ ok: true }, 200, { "Set-Cookie": `genf_admin=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200` });
+}
+function adminLogout() { return json({ ok: true }, 200, { "Set-Cookie": "genf_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0" }); }
+
+async function adminList(request, env) {
+  if (!(await isAdminAuthed(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.DB) return json({ ok: true, members: [], counts: { pending: 0, approved: 0, rejected: 0, all: 0 } });
+  await ensureSchema(env);
+  const url = new URL(request.url);
+  const valid = ["pending", "approved", "rejected", "all"];
+  const want = valid.includes(url.searchParams.get("status")) ? url.searchParams.get("status") : "pending";
+  const rows = want === "all"
+    ? (await env.DB.prepare("SELECT * FROM members ORDER BY created_at DESC").all()).results
+    : (await env.DB.prepare("SELECT * FROM members WHERE status = ? ORDER BY created_at DESC").bind(want).all()).results;
+  const c = (await env.DB.prepare(
+    "SELECT SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END) AS rejected, COUNT(*) AS all_count FROM members"
+  ).all()).results[0] || {};
+  return json({ ok: true, members: rows || [], counts: { pending: c.pending || 0, approved: c.approved || 0, rejected: c.rejected || 0, all: c.all_count || 0 } });
+}
+
+async function adminUpdate(request, env) {
+  if (!(await isAdminAuthed(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.DB) return json({ ok: false, error: "No database bound." }, 503);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const id = parseInt(body && body.id, 10);
+  const action = body && body.action;
+  if (!id || !["approve", "reject", "reset"].includes(action)) return json({ ok: false, error: "Bad request." }, 400);
+  await ensureSchema(env);
+  if (action === "approve") {
+    const row = (await env.DB.prepare("SELECT activated_at, activation_token FROM members WHERE id=?").bind(id).all()).results[0];
+    const token = row && row.activated_at ? (row.activation_token || null) : crypto.randomUUID();
+    await env.DB.prepare("UPDATE members SET status='approved', tier='General', reviewed_at=?, activation_token=? WHERE id=?")
+      .bind(new Date().toISOString(), token, id).run();
+  } else {
+    const status = action === "reject" ? "rejected" : "pending";
+    const reviewedAt = action === "reset" ? null : new Date().toISOString();
+    await env.DB.prepare("UPDATE members SET status=?, tier=?, reviewed_at=? WHERE id=?")
+      .bind(status, action === "reject" ? null : null, reviewedAt, id).run();
+  }
+  return json({ ok: true });
+}
+
+/* ---------- members platform (app.genforward.net) ---------- */
+
+function superEmails(env) {
+  return (env.SUPERADMIN_EMAILS || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+}
+function effectiveRole(row, env) {
+  if (row && row.email && superEmails(env).includes(String(row.email).toLowerCase())) return "superadmin";
+  return (row && row.role) || "member";
+}
+function isStaff(role) { return role === "admin" || role === "superadmin"; }
+
+function sessionSecret(env) { return env.SESSION_SECRET || env.ADMIN_PASSWORD || null; }
+
+async function setMemberCookie(id, env) {
+  const sig = await sign("m:" + id, sessionSecret(env));
+  return `genf_member=${encodeURIComponent(id + "." + sig)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`;
+}
+
+async function currentMember(request, env) {
+  const sk = sessionSecret(env);
+  if (!sk || !env.DB) return null;
+  const cookie = request.headers.get("Cookie") || "";
+  const m = cookie.match(/(?:^|;\s*)genf_member=([^;]+)/);
+  if (!m) return null;
+  const raw = decodeURIComponent(m[1]);
+  const dot = raw.lastIndexOf(".");
+  if (dot < 0) return null;
+  const id = raw.slice(0, dot), sig = raw.slice(dot + 1);
+  const expected = await sign("m:" + id, sk);
+  if (!timingSafeEqual(sig, expected)) return null;
+  await ensureSchema(env);
+  const row = (await env.DB.prepare("SELECT * FROM members WHERE id=?").bind(parseInt(id, 10)).all()).results[0];
+  if (!row || !row.activated_at) return null;
+  row.effective_role = effectiveRole(row, env);
+  return row;
+}
+
+function publicMember(m) {
+  return {
+    id: m.id, full_name: m.full_name, email: m.email, role: m.effective_role || m.role || "member",
+    tier: m.tier, occupation: m.occupation, location: m.location, skills: m.skills,
+    social_link: m.social_link, bio: m.bio || "", age_range: m.age_range,
+    show_in_directory: !!m.show_in_directory,
+  };
+}
+
+async function appActivateInfo(request, env) {
+  if (!env.DB || !sessionSecret(env)) return json({ ok: false, error: "Platform not configured yet." }, 503);
+  await ensureSchema(env);
+  const token = new URL(request.url).searchParams.get("token") || "";
+  if (!token) return json({ ok: false, error: "Missing link." }, 400);
+  const row = (await env.DB.prepare("SELECT full_name, email, activated_at FROM members WHERE activation_token=? AND status='approved'").bind(token).all()).results[0];
+  if (!row || row.activated_at) return json({ ok: false, error: "This link is invalid or already used." }, 404);
+  return json({ ok: true, full_name: row.full_name, email: row.email });
+}
+
+async function appActivate(request, env) {
+  if (!env.DB || !sessionSecret(env)) return json({ ok: false, error: "Platform not configured yet." }, 503);
+  await ensureSchema(env);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const token = String(body.token || "");
+  const password = String(body.password || "");
+  if (password.length < 8) return json({ ok: false, error: "Use a password of at least 8 characters." }, 400);
+  const row = (await env.DB.prepare("SELECT * FROM members WHERE activation_token=? AND status='approved'").bind(token).all()).results[0];
+  if (!row || row.activated_at) return json({ ok: false, error: "This link is invalid or already used." }, 404);
+  const { salt, hash } = await hashPassword(password);
+  await env.DB.prepare("UPDATE members SET password_hash=?, password_salt=?, activated_at=?, activation_token=NULL WHERE id=?")
+    .bind(hash, salt, new Date().toISOString(), row.id).run();
+  return json({ ok: true }, 200, { "Set-Cookie": await setMemberCookie(row.id, env) });
+}
+
+async function appLogin(request, env) {
+  if (!env.DB || !sessionSecret(env)) return json({ ok: false, error: "Platform not configured yet." }, 503);
+  await ensureSchema(env);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const email = String(body.email || "").trim();
+  const password = String(body.password || "");
+  const row = (await env.DB.prepare("SELECT * FROM members WHERE lower(email)=lower(?) AND activated_at IS NOT NULL").bind(email).all()).results[0];
+  if (!row || !(await verifyPassword(password, row.password_salt, row.password_hash))) {
+    return json({ ok: false, error: "Wrong email or password." }, 401);
+  }
+  return json({ ok: true }, 200, { "Set-Cookie": await setMemberCookie(row.id, env) });
+}
+
+function appLogout() { return json({ ok: true }, 200, { "Set-Cookie": "genf_member=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0" }); }
+
+async function appMe(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  return json({ ok: true, me: publicMember(me) });
+}
+
+async function appUpdateProfile(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const bio = String(body.bio || "").slice(0, 600);
+  const social = String(body.social_link || "").slice(0, 300);
+  const show = body.show_in_directory ? 1 : 0;
+  await env.DB.prepare("UPDATE members SET bio=?, social_link=?, show_in_directory=? WHERE id=?").bind(bio, social, show, me.id).run();
+  return json({ ok: true });
+}
+
+async function appDirectory(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  const rows = (await env.DB.prepare(
+    "SELECT id, full_name, email, role, occupation, location, skills, social_link, bio FROM members WHERE show_in_directory=1 AND activated_at IS NOT NULL ORDER BY full_name"
+  ).all()).results || [];
+  const members = rows.map((r) => ({
+    full_name: r.full_name, role: effectiveRole(r, env), occupation: r.occupation,
+    location: r.location, skills: r.skills, social_link: r.social_link, bio: r.bio || "",
+  }));
+  return json({ ok: true, members });
+}
+
+async function reactionSummary(env, ids, meId) {
+  if (!ids.length) return {};
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = (await env.DB.prepare(`SELECT announcement_id, emoji, member_id FROM reactions WHERE announcement_id IN (${placeholders})`).bind(...ids).all()).results || [];
+  const map = {};
+  ids.forEach((id) => { map[id] = { counts: {}, mine: {} }; });
+  rows.forEach((r) => {
+    const b = map[r.announcement_id]; if (!b) return;
+    b.counts[r.emoji] = (b.counts[r.emoji] || 0) + 1;
+    if (r.member_id === meId) b.mine[r.emoji] = true;
+  });
+  return map;
+}
+
+async function appAnnouncements(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  const rows = (await env.DB.prepare("SELECT * FROM announcements ORDER BY pinned DESC, created_at DESC").all()).results || [];
+  const summary = await reactionSummary(env, rows.map((r) => r.id), me.id);
+  const list = rows.map((r) => ({
+    id: r.id, created_at: r.created_at, author_name: r.author_name, title: r.title, body: r.body,
+    pinned: !!r.pinned, reactions: (summary[r.id] && summary[r.id].counts) || {}, mine: (summary[r.id] && summary[r.id].mine) || {},
+  }));
+  return json({ ok: true, announcements: list, emojis: EMOJIS, role: me.effective_role });
+}
+
+async function appPostAnnouncement(request, env) {
+  const me = await currentMember(request, env);
+  if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const id = parseInt(body.id, 10);
+  const title = String(body.title || "").trim().slice(0, 140);
+  const text = String(body.body || "").trim().slice(0, 4000);
+  const pinned = body.pinned ? 1 : 0;
+  if (body.action === "delete") {
+    if (!id) return json({ ok: false, error: "Bad request." }, 400);
+    await env.DB.prepare("DELETE FROM announcements WHERE id=?").bind(id).run();
+    await env.DB.prepare("DELETE FROM reactions WHERE announcement_id=?").bind(id).run();
+    return json({ ok: true });
+  }
+  if (!title || !text) return json({ ok: false, error: "A title and a message are both needed." }, 400);
+  if (id) {
+    await env.DB.prepare("UPDATE announcements SET title=?, body=?, pinned=? WHERE id=?").bind(title, text, pinned, id).run();
+  } else {
+    await env.DB.prepare("INSERT INTO announcements (created_at, author_id, author_name, title, body, pinned) VALUES (?,?,?,?,?,?)")
+      .bind(new Date().toISOString(), me.id, me.full_name, title, text, pinned).run();
+  }
+  return json({ ok: true });
+}
+
+async function appReact(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const aid = parseInt(body.announcement_id, 10);
+  const emoji = String(body.emoji || "");
+  if (!aid || !EMOJIS.includes(emoji)) return json({ ok: false, error: "Bad request." }, 400);
+  const existing = (await env.DB.prepare("SELECT id FROM reactions WHERE announcement_id=? AND member_id=? AND emoji=?").bind(aid, me.id, emoji).all()).results[0];
+  if (existing) await env.DB.prepare("DELETE FROM reactions WHERE id=?").bind(existing.id).run();
+  else await env.DB.prepare("INSERT INTO reactions (announcement_id, member_id, emoji, created_at) VALUES (?,?,?,?)").bind(aid, me.id, emoji, new Date().toISOString()).run();
+  const summary = await reactionSummary(env, [aid], me.id);
+  return json({ ok: true, reactions: (summary[aid] && summary[aid].counts) || {}, mine: (summary[aid] && summary[aid].mine) || {} });
+}
+
+async function appMembersAdmin(request, env) {
+  const me = await currentMember(request, env);
+  if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
+  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation FROM members WHERE activated_at IS NOT NULL ORDER BY full_name").all()).results || [];
+  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation }));
+  return json({ ok: true, members, me_role: me.effective_role });
+}
+
+async function appSetRole(request, env) {
+  const me = await currentMember(request, env);
+  if (!me || me.effective_role !== "superadmin") return json({ ok: false, error: "Only super admins can change roles." }, 403);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const id = parseInt(body.member_id, 10);
+  const role = body.role;
+  if (!id || !["member", "admin"].includes(role)) return json({ ok: false, error: "Bad request." }, 400);
+  const target = (await env.DB.prepare("SELECT email FROM members WHERE id=?").bind(id).all()).results[0];
+  if (!target) return json({ ok: false, error: "Not found." }, 404);
+  if (superEmails(env).includes(String(target.email).toLowerCase())) {
+    return json({ ok: false, error: "Super admins are set by the founders and cannot be changed here." }, 403);
+  }
+  await env.DB.prepare("UPDATE members SET role=? WHERE id=?").bind(role, id).run();
+  return json({ ok: true });
+}
+
+/* ---------- router ---------- */
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/auth") return authRedirect(env, url);
-    if (url.pathname === "/callback") return authCallback(request, env, url);
-    if (url.pathname === "/api/register" && request.method === "POST") return handleRegister(request, env);
-    // Everything else: serve the static site.
+    const p = url.pathname;
+    const method = request.method;
+
+    // CMS
+    if (p === "/auth") return authRedirect(env, url);
+    if (p === "/callback") return authCallback(request, env, url);
+    // Registration
+    if (p === "/api/register" && method === "POST") return handleRegister(request, env);
+    // Review console
+    if (p === "/api/admin/login" && method === "POST") return adminLogin(request, env);
+    if (p === "/api/admin/logout" && method === "POST") return adminLogout();
+    if (p === "/api/admin/members" && method === "GET") return adminList(request, env);
+    if (p === "/api/admin/update" && method === "POST") return adminUpdate(request, env);
+    // Members platform API
+    if (p === "/api/app/activate" && method === "GET") return appActivateInfo(request, env);
+    if (p === "/api/app/activate" && method === "POST") return appActivate(request, env);
+    if (p === "/api/app/login" && method === "POST") return appLogin(request, env);
+    if (p === "/api/app/logout" && method === "POST") return appLogout();
+    if (p === "/api/app/me" && method === "GET") return appMe(request, env);
+    if (p === "/api/app/profile" && method === "POST") return appUpdateProfile(request, env);
+    if (p === "/api/app/directory" && method === "GET") return appDirectory(request, env);
+    if (p === "/api/app/announcements" && method === "GET") return appAnnouncements(request, env);
+    if (p === "/api/app/announcements" && method === "POST") return appPostAnnouncement(request, env);
+    if (p === "/api/app/react" && method === "POST") return appReact(request, env);
+    if (p === "/api/app/members-admin" && method === "GET") return appMembersAdmin(request, env);
+    if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
+
+    // app.genforward.net serves the members app from /app/*
+    if (url.hostname.startsWith("app.") && !p.startsWith("/api/")) {
+      const target = p === "/" ? "/app/" : "/app" + p;
+      const rurl = new URL(url);
+      rurl.pathname = target;
+      return env.ASSETS.fetch(new Request(rurl.toString(), request));
+    }
+
     return env.ASSETS.fetch(request);
   },
 };

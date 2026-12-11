@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GEN FORWARD · Members</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="https://genforward.net/favicon.ico" sizes="any">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --orange:#FF6B25; --purple:#6035C9; --purple-d:#4a269e; --lime:#C8F36A; --cream:#F8F5EF;
+    --navy:#0B1F3A; --card:#fff; --muted:#5a6473; --line:rgba(11,31,58,.14); --soft:rgba(96,53,201,.07); }
+  *{box-sizing:border-box;margin:0}
+  body{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--cream);color:var(--navy);line-height:1.5}
+  a{color:var(--purple)}
+  .hidden{display:none !important}
+
+  /* top bar */
+  header{position:sticky;top:0;z-index:5;background:var(--navy);color:var(--cream);
+    display:flex;align-items:center;gap:10px;padding:12px max(14px,env(safe-area-inset-left,0))}
+  .mk{width:34px;height:34px;flex:0 0 auto}
+  .word{font-family:'Montserrat',sans-serif;font-weight:800;letter-spacing:-.01em}
+  .word i{color:var(--orange);font-style:normal}
+  .spacer{flex:1}
+  .chip{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+  .chip .nm{font-weight:600;font-size:.85rem}
+  .chip .rl{font-size:.64rem;text-transform:uppercase;letter-spacing:.08em;color:var(--lime);font-weight:700}
+  .chip .rl.member{color:#bcd0e8}
+  #logoutBtn{background:none;border:1px solid rgba(248,245,239,.3);color:var(--cream);border-radius:999px;padding:6px 11px;font:inherit;font-size:.78rem;cursor:pointer}
+
+  /* tabs */
+  nav.tabs{position:sticky;top:58px;z-index:4;display:flex;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+  nav.tabs button{flex:1;min-width:90px;background:none;border:none;font:inherit;font-weight:600;font-size:.9rem;color:var(--muted);
+    padding:13px 10px;cursor:pointer;border-bottom:2.5px solid transparent;white-space:nowrap}
+  nav.tabs button.active{color:var(--purple);border-bottom-color:var(--orange)}
+
+  main{max-width:680px;margin:0 auto;padding:18px max(14px,env(safe-area-inset-left,0)) 60px}
+  h2.h{font-family:'Montserrat',sans-serif;font-weight:800;font-size:1.15rem;margin:4px 0 14px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+  .ann .ahead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .pin{background:var(--lime);color:#243b06;font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:3px 7px;border-radius:999px}
+  .ann h3{font-family:'Montserrat',sans-serif;font-size:1.02rem;font-weight:700;flex:1;min-width:0}
+  .ann .meta{color:var(--muted);font-size:.74rem;margin:2px 0 8px}
+  .ann .text{white-space:pre-wrap;font-size:.95rem}
+  .reacts{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+  .reacts button{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font:inherit;font-size:.9rem;cursor:pointer;display:flex;gap:5px;align-items:center}
+  .reacts button.on{background:rgba(255,107,37,.16);border-color:rgba(255,107,37,.5)}
+  .reacts button .c{font-size:.78rem;font-weight:700;color:var(--muted)}
+  .annacts{display:flex;gap:8px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+  .annacts button{background:none;border:none;color:var(--muted);font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}
+  .annacts button:hover{color:var(--purple)}
+
+  label{display:block;font-weight:600;font-size:.86rem;margin:0 0 6px}
+  input,textarea,select{width:100%;font:inherit;color:var(--navy);background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--purple)}
+  textarea{min-height:90px;resize:vertical}
+  .row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .row input[type=checkbox]{width:18px;height:18px;margin:0;flex:0 0 auto}
+  .row label{margin:0}
+  .btn{background:var(--orange);color:#0B1F3A;font-family:'Montserrat',sans-serif;font-weight:800;border:none;border-radius:11px;padding:11px 16px;cursor:pointer}
+  .btn.ghost{background:none;color:var(--muted);border:1px solid var(--line)}
+  .btn:disabled{opacity:.6;cursor:default}
+  .composer h2{font-family:'Montserrat',sans-serif;font-size:.95rem;margin-bottom:10px}
+
+  .dir .m{display:flex;flex-direction:column;gap:2px}
+  .dir .m .nm{font-weight:700}
+  .dir .m .sub{color:var(--muted);font-size:.84rem}
+  .dir .m .skills{font-size:.86rem;margin-top:4px}
+  .badge{display:inline-block;font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;border-radius:999px;padding:2px 7px;margin-left:4px}
+  .badge.admin{background:rgba(96,53,201,.14);color:var(--purple-d)}
+  .badge.superadmin{background:var(--orange);color:#2a1200}
+  .badge.member{background:rgba(11,31,58,.08);color:var(--muted)}
+
+  .mrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .mrow .nm{font-weight:600;flex:1;min-width:0}
+  .mrow select{width:auto;margin:0;padding:6px 8px;font-size:.84rem}
+  .msg{font-size:.88rem;margin-top:8px;min-height:18px}
+  .msg.err{color:#c0392b}.msg.ok{color:#1b7a3d}
+  .empty{color:var(--muted);text-align:center;padding:26px 10px}
+
+  /* login */
+  .login{max-width:380px;margin:12vh auto 0}
+  .login .card{padding:26px 22px}
+  .login .mk{width:48px;height:48px;display:block;margin:0 auto 12px}
+  .login h1{font-family:'Montserrat',sans-serif;font-weight:800;font-size:1.4rem;text-align:center}
+  .login p{color:var(--muted);font-size:.9rem;text-align:center;margin:6px 0 18px}
+  .login .btn{width:100%}
+</style>
+</head>
+<body>
+
+<!-- login -->
+<div id="loginView" class="login hidden">
+  <div class="card">
+    <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#6035C9"/><text x="33" y="46" font-family="Montserrat,Arial,sans-serif" font-size="40" font-weight="800" font-style="italic" fill="#FF6B25" text-anchor="middle">F</text></svg>
+    <h1>GEN FORWARD Members</h1>
+    <p>Sign in to your member account.</p>
+    <form id="loginForm">
+      <label for="le">Email</label>
+      <input id="le" type="email" autocomplete="email" required>
+      <label for="lp">Password</label>
+      <input id="lp" type="password" autocomplete="current-password" required>
+      <button class="btn" id="loginBtn" type="submit">Sign in</button>
+      <div class="msg err" id="loginErr"></div>
+    </form>
+  </div>
+</div>
+
+<!-- app -->
+<div id="appView" class="hidden">
+  <header>
+    <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#6035C9"/><text x="33" y="46" font-family="Montserrat,Arial,sans-serif" font-size="40" font-weight="800" font-style="italic" fill="#FF6B25" text-anchor="middle">F</text></svg>
+    <span class="word">GEN<i>F</i></span>
+    <span class="spacer"></span>
+    <span class="chip"><span class="nm" id="meName"></span><span class="rl" id="meRole"></span></span>
+    <button id="logoutBtn">Log out</button>
+  </header>
+  <nav class="tabs" id="tabs">
+    <button data-tab="home" class="active">Home</button>
+    <button data-tab="directory">Directory</button>
+    <button data-tab="profile">Profile</button>
+    <button data-tab="members" class="hidden" id="tabMembers">Members</button>
+  </nav>
+  <main id="main"></main>
+</div>
+
+<script>
+(function(){
+  var loginView=document.getElementById('loginView'), appView=document.getElementById('appView'), main=document.getElementById('main');
+  var me=null, tab='home';
+
+  function api(path,opts){ return fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts||{})); }
+  function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
+  function show(v){ loginView.classList.toggle('hidden', v!=='login'); appView.classList.toggle('hidden', v!=='app'); }
+  function isStaff(){ return me && (me.role==='admin'||me.role==='superadmin'); }
+  function fmtDate(iso){ try{ return new Date(iso).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}); }catch(_){ return ''; } }
+
+  /* ---- login ---- */
+  document.getElementById('loginForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    var btn=document.getElementById('loginBtn'), err=document.getElementById('loginErr'); err.textContent='';
+    btn.disabled=true; btn.textContent='Signing in…';
+    try{
+      var r=await api('/api/app/login',{method:'POST',body:JSON.stringify({email:document.getElementById('le').value,password:document.getElementById('lp').value})});
+      var j=await r.json().catch(function(){return{};});
+      if(j.ok){ await boot(); } else { err.textContent=j.error||'Could not sign in.'; }
+    }catch(_){ err.textContent='Network error. Try again.'; }
+    finally{ btn.disabled=false; btn.textContent='Sign in'; }
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', async function(){ await api('/api/app/logout',{method:'POST'}); me=null; show('login'); });
+
+  /* ---- tabs ---- */
+  document.getElementById('tabs').addEventListener('click', function(e){
+    var b=e.target.closest('button'); if(!b||!b.dataset.tab) return;
+    tab=b.dataset.tab;
+    [].forEach.call(this.children,function(t){ t.classList.toggle('active', t===b); });
+    render();
+  });
+
+  function render(){
+    main.innerHTML='';
+    if(tab==='home') return renderHome();
+    if(tab==='directory') return renderDirectory();
+    if(tab==='profile') return renderProfile();
+    if(tab==='members') return renderMembers();
+  }
+
+  /* ---- home / announcements ---- */
+  async function renderHome(){
+    main.appendChild(el('h2','h','Announcements'));
+    if(isStaff()) main.appendChild(composer(null));
+    var wrap=el('div'); main.appendChild(wrap);
+    wrap.appendChild(el('div','empty','Loading…'));
+    var r=await api('/api/app/announcements'); var j=await r.json().catch(function(){return{};});
+    wrap.innerHTML='';
+    if(!j.ok){ wrap.appendChild(el('div','empty','Could not load.')); return; }
+    if(!j.announcements.length){ wrap.appendChild(el('div','empty','No announcements yet.')); return; }
+    j.announcements.forEach(function(a){ wrap.appendChild(annCard(a, j.emojis)); });
+  }
+
+  function composer(editing){
+    var c=el('div','card composer');
+    c.appendChild(el('h2',null, editing?'Edit announcement':'Post an announcement'));
+    var title=el('input'); title.placeholder='Title'; title.value=editing?editing.title:''; c.appendChild(title);
+    var bodyI=el('textarea'); bodyI.placeholder='Share an update, event, opportunity or prompt…'; bodyI.value=editing?editing.body:''; c.appendChild(bodyI);
+    var row=el('div','row'); var pin=el('input'); pin.type='checkbox'; pin.id='pin'+(editing?editing.id:'new'); if(editing&&editing.pinned)pin.checked=true;
+    var pl=el('label','', 'Pin to top'); pl.setAttribute('for', pin.id); row.appendChild(pin); row.appendChild(pl); c.appendChild(row);
+    var m=el('div','msg err');
+    var go=el('button','btn', editing?'Save changes':'Post');
+    var acts=el('div','row');
+    acts.appendChild(go);
+    if(editing){ var cancel=el('button','btn ghost','Cancel'); cancel.addEventListener('click',function(){ renderHome(); }); acts.appendChild(cancel); }
+    c.appendChild(acts); c.appendChild(m);
+    go.addEventListener('click', async function(){
+      m.textContent='';
+      var payload={id:editing?editing.id:0, title:title.value, body:bodyI.value, pinned:pin.checked?1:0};
+      go.disabled=true; go.textContent='Saving…';
+      var r=await api('/api/app/announcements',{method:'POST',body:JSON.stringify(payload)}); var j=await r.json().catch(function(){return{};});
+      if(j.ok){ renderHome(); } else { m.textContent=j.error||'Could not save.'; go.disabled=false; go.textContent=editing?'Save changes':'Post'; }
+    });
+    return c;
+  }
+
+  function annCard(a, emojis){
+    var c=el('div','card ann');
+    var head=el('div','ahead');
+    if(a.pinned) head.appendChild(el('span','pin','Pinned'));
+    head.appendChild(el('h3',null,a.title));
+    c.appendChild(head);
+    c.appendChild(el('div','meta', a.author_name+' · '+fmtDate(a.created_at)));
+    c.appendChild(el('div','text', a.body));
+    // reactions
+    var rr=el('div','reacts');
+    (emojis||['❤️','👍','🎉','🔥','👏']).forEach(function(em){
+      var b=el('button'); if(a.mine&&a.mine[em]) b.className='on';
+      b.appendChild(el('span',null,em));
+      var cnt=a.reactions&&a.reactions[em]?a.reactions[em]:0;
+      var cs=el('span','c', cnt?String(cnt):''); b.appendChild(cs);
+      b.addEventListener('click', async function(){
+        var r=await api('/api/app/react',{method:'POST',body:JSON.stringify({announcement_id:a.id,emoji:em})});
+        var j=await r.json().catch(function(){return{};});
+        if(j.ok){ a.reactions=j.reactions; a.mine=j.mine;
+          b.className = (a.mine&&a.mine[em])?'on':'';
+          cs.textContent = a.reactions[em]?String(a.reactions[em]):''; }
+      });
+      rr.appendChild(b);
+    });
+    c.appendChild(rr);
+    if(isStaff()){
+      var acts=el('div','annacts');
+      var edit=el('button',null,'Edit'); edit.addEventListener('click',function(){ openEdit(a); });
+      var del=el('button',null,'Delete'); del.addEventListener('click',async function(){
+        if(!confirm('Delete this announcement?')) return;
+        await api('/api/app/announcements',{method:'POST',body:JSON.stringify({action:'delete',id:a.id})}); renderHome();
+      });
+      acts.appendChild(edit); acts.appendChild(del); c.appendChild(acts);
+    }
+    return c;
+  }
+  function openEdit(a){ main.innerHTML=''; main.appendChild(el('h2','h','Edit announcement')); main.appendChild(composer(a)); window.scrollTo({top:0}); }
+
+  /* ---- directory ---- */
+  async function renderDirectory(){
+    main.appendChild(el('h2','h','Member directory'));
+    var wrap=el('div'); main.appendChild(wrap); wrap.appendChild(el('div','empty','Loading…'));
+    var r=await api('/api/app/directory'); var j=await r.json().catch(function(){return{};});
+    wrap.innerHTML='';
+    if(!j.ok){ wrap.appendChild(el('div','empty','Could not load.')); return; }
+    if(!j.members.length){ wrap.appendChild(el('div','empty','No members are listed yet. Opt in from your Profile tab.')); return; }
+    j.members.forEach(function(m){
+      var c=el('div','card dir'); var box=el('div','m');
+      var nm=el('div','nm'); nm.appendChild(document.createTextNode(m.full_name||''));
+      if(m.role&&m.role!=='member') nm.appendChild(roleBadge(m.role));
+      box.appendChild(nm);
+      var sub=[m.occupation,m.location].filter(Boolean).join(' · ');
+      if(sub) box.appendChild(el('div','sub',sub));
+      if(m.bio) box.appendChild(el('div','skills',m.bio));
+      if(m.skills) box.appendChild(el('div','skills','Skills: '+m.skills));
+      if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var a=el('a',null,'Profile link'); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; var p=el('div','sub'); p.appendChild(a); box.appendChild(p); }
+      c.appendChild(box); wrap.appendChild(c);
+    });
+  }
+  function roleBadge(role){ return el('span','badge '+role, role==='superadmin'?'Super Admin':role==='admin'?'Admin':'Member'); }
+
+  /* ---- profile ---- */
+  function renderProfile(){
+    main.appendChild(el('h2','h','Your profile'));
+    var c=el('div','card');
+    c.appendChild(el('div','sub','Name: '+me.full_name));
+    c.appendChild(el('div','sub','Email: '+me.email));
+    var rtag=el('div','sub'); rtag.appendChild(document.createTextNode('Role: ')); rtag.appendChild(roleBadge(me.role)); c.appendChild(rtag);
+    c.appendChild(el('div','sub','Tier: '+(me.tier||'General')));
+    c.appendChild(el('div',null,'')).style.height='10px';
+    c.appendChild(el('label','', 'Short bio (shown in the directory)'));
+    var bio=el('textarea'); bio.value=me.bio||''; bio.placeholder='A line about you, what you do and what you are looking for.'; c.appendChild(bio);
+    c.appendChild(el('label','', 'LinkedIn / social / portfolio link'));
+    var social=el('input'); social.type='url'; social.value=me.social_link||''; social.placeholder='https://…'; c.appendChild(social);
+    var row=el('div','row'); var chk=el('input'); chk.type='checkbox'; chk.id='showdir'; if(me.show_in_directory)chk.checked=true;
+    var l=el('label','','List me in the member directory'); l.setAttribute('for','showdir'); row.appendChild(chk); row.appendChild(l); c.appendChild(row);
+    var m=el('div','msg'); var save=el('button','btn','Save profile');
+    save.addEventListener('click', async function(){
+      m.className='msg'; m.textContent='';
+      save.disabled=true; save.textContent='Saving…';
+      var r=await api('/api/app/profile',{method:'POST',body:JSON.stringify({bio:bio.value,social_link:social.value,show_in_directory:chk.checked?1:0})});
+      var j=await r.json().catch(function(){return{};});
+      if(j.ok){ me.bio=bio.value; me.social_link=social.value; me.show_in_directory=chk.checked; m.className='msg ok'; m.textContent='Saved.'; }
+      else { m.className='msg err'; m.textContent=j.error||'Could not save.'; }
+      save.disabled=false; save.textContent='Save profile';
+    });
+    c.appendChild(save); c.appendChild(m); main.appendChild(c);
+  }
+
+  /* ---- members admin ---- */
+  async function renderMembers(){
+    main.appendChild(el('h2','h','Members'));
+    var note=el('div','empty');
+    var wrap=el('div'); main.appendChild(wrap); wrap.appendChild(el('div','empty','Loading…'));
+    var r=await api('/api/app/members-admin'); var j=await r.json().catch(function(){return{};});
+    wrap.innerHTML='';
+    if(!j.ok){ wrap.appendChild(el('div','empty', j.error||'Could not load.')); return; }
+    var canRole = (j.me_role==='superadmin');
+    var hint=el('div','meta'); hint.style.marginBottom='8px';
+    hint.textContent = canRole ? 'As a super admin you can promote members to Admin or set them back. Super admins are fixed by the founders.' : 'Admins can see the member list. Only super admins can change roles.';
+    wrap.appendChild(hint);
+    j.members.forEach(function(m){
+      var row=el('div','mrow');
+      var nm=el('div','nm'); nm.appendChild(document.createTextNode(m.full_name||'')); nm.appendChild(roleBadge(m.role)); row.appendChild(nm);
+      if(canRole && m.role!=='superadmin'){
+        var sel=el('select'); ['member','admin'].forEach(function(opt){ var o=el('option',null, opt==='admin'?'Admin':'Member'); o.value=opt; if(m.role===opt)o.selected=true; sel.appendChild(o); });
+        sel.addEventListener('change', async function(){
+          sel.disabled=true;
+          var rr=await api('/api/app/role',{method:'POST',body:JSON.stringify({member_id:m.id,role:sel.value})});
+          var jj=await rr.json().catch(function(){return{};});
+          sel.disabled=false;
+          if(jj.ok){ m.role=sel.value; nm.replaceChild(roleBadge(m.role), nm.lastChild); }
+          else { alert(jj.error||'Could not change role.'); sel.value=m.role; }
+        });
+        row.appendChild(sel);
+      }
+      wrap.appendChild(row);
+    });
+  }
+
+  /* ---- boot ---- */
+  async function boot(){
+    var r=await api('/api/app/me');
+    if(!r.ok){ show('login'); return; }
+    var j=await r.json(); me=j.me;
+    document.getElementById('meName').textContent=me.full_name;
+    var rl=document.getElementById('meRole'); rl.textContent=me.role==='superadmin'?'Super Admin':me.role==='admin'?'Admin':'Member'; rl.className='rl '+me.role;
+    document.getElementById('tabMembers').classList.toggle('hidden', !isStaff());
+    show('app'); tab='home';
+    [].forEach.call(document.getElementById('tabs').children,function(t){ t.classList.toggle('active', t.dataset.tab==='home'); });
+    render();
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

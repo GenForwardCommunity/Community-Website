@@ -5,5 +5,12 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "genf-members",
+      "database_id": "b02bd354-c874-4f5c-ba67-57f963bab3b8"
+    }
+  ]
 }
