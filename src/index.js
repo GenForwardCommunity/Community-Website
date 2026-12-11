@@ -64,7 +64,7 @@ async function ensureSchema(env) {
       "status TEXT DEFAULT 'pending', tier TEXT, reviewed_at TEXT, " +
       "activation_token TEXT, activated_at TEXT, password_hash TEXT, password_salt TEXT, " +
       "role TEXT DEFAULT 'member', show_in_directory INTEGER DEFAULT 1, bio TEXT, can_review INTEGER DEFAULT 0, " +
-      "social_platform TEXT, welcomed_at TEXT, tag TEXT)"
+      "social_platform TEXT, welcomed_at TEXT, tag TEXT, avatar_url TEXT, quote TEXT)"
   ).run();
   const alters = [
     "ALTER TABLE members ADD COLUMN social_link TEXT",
@@ -82,6 +82,8 @@ async function ensureSchema(env) {
     "ALTER TABLE members ADD COLUMN social_platform TEXT",
     "ALTER TABLE members ADD COLUMN welcomed_at TEXT",
     "ALTER TABLE members ADD COLUMN tag TEXT",
+    "ALTER TABLE members ADD COLUMN avatar_url TEXT",
+    "ALTER TABLE members ADD COLUMN quote TEXT",
     "ALTER TABLE announcements ADD COLUMN image_url TEXT",
   ];
   await env.DB.prepare(
@@ -388,6 +390,7 @@ function publicMember(m) {
     tier: m.tier, occupation: m.occupation, location: m.location, skills: m.skills,
     social_link: m.social_link, bio: m.bio || "", age_range: m.age_range,
     show_in_directory: !!m.show_in_directory, tag: m.tag || "",
+    avatar_url: m.avatar_url || "", quote: m.quote || "",
     can_review: !!m.can_review, is_reviewer: role === "superadmin" || !!m.can_review,
   };
 }
@@ -448,12 +451,14 @@ async function appUpdateProfile(request, env) {
   const bio = String(body.bio || "").slice(0, 600);
   const social = String(body.social_link || "").slice(0, 300);
   const show = body.show_in_directory ? 1 : 0;
-  // Community tag (e.g. "Brand & Comms Lead") can be set only by staff on their own profile.
+  const quote = String(body.quote || "").slice(0, 200);
+  const avatar = String(body.avatar_url || "").slice(0, 300);
+  // Everyone can set photo, bio, quote, social, directory opt-in. The community
+  // tag (e.g. "Brand & Comms Lead") can be set only by staff.
+  await env.DB.prepare("UPDATE members SET bio=?, social_link=?, show_in_directory=?, quote=?, avatar_url=? WHERE id=?")
+    .bind(bio, social, show, quote, avatar, me.id).run();
   if (isStaff(me.effective_role) && body.tag !== undefined) {
-    const tag = String(body.tag || "").slice(0, 60);
-    await env.DB.prepare("UPDATE members SET bio=?, social_link=?, show_in_directory=?, tag=? WHERE id=?").bind(bio, social, show, tag, me.id).run();
-  } else {
-    await env.DB.prepare("UPDATE members SET bio=?, social_link=?, show_in_directory=? WHERE id=?").bind(bio, social, show, me.id).run();
+    await env.DB.prepare("UPDATE members SET tag=? WHERE id=?").bind(String(body.tag || "").slice(0, 60), me.id).run();
   }
   return json({ ok: true });
 }
@@ -462,11 +467,12 @@ async function appDirectory(request, env) {
   const me = await currentMember(request, env);
   if (!me) return json({ ok: false, error: "unauthorized" }, 401);
   const rows = (await env.DB.prepare(
-    "SELECT id, full_name, email, role, occupation, location, skills, social_link, bio, tag FROM members WHERE show_in_directory=1 AND activated_at IS NOT NULL AND status='approved' ORDER BY full_name"
+    "SELECT id, full_name, email, role, occupation, location, skills, social_link, bio, tag, avatar_url, quote FROM members WHERE show_in_directory=1 AND activated_at IS NOT NULL AND status='approved' ORDER BY full_name"
   ).all()).results || [];
   const members = rows.map((r) => ({
     full_name: r.full_name, role: effectiveRole(r, env), occupation: r.occupation,
     location: r.location, skills: r.skills, social_link: r.social_link, bio: r.bio || "", tag: r.tag || "",
+    avatar_url: r.avatar_url || "", quote: r.quote || "",
   }));
   return json({ ok: true, members });
 }
@@ -489,12 +495,12 @@ async function appAnnouncements(request, env) {
   const me = await currentMember(request, env);
   if (!me) return json({ ok: false, error: "unauthorized" }, 401);
   const rows = (await env.DB.prepare(
-    "SELECT a.*, m.tag AS author_tag, m.role AS author_role, m.email AS author_email FROM announcements a LEFT JOIN members m ON m.id = a.author_id ORDER BY a.pinned DESC, a.created_at DESC"
+    "SELECT a.*, m.tag AS author_tag, m.role AS author_role, m.email AS author_email, m.avatar_url AS author_photo FROM announcements a LEFT JOIN members m ON m.id = a.author_id ORDER BY a.pinned DESC, a.created_at DESC"
   ).all()).results || [];
   const summary = await reactionSummary(env, rows.map((r) => r.id), me.id);
   const list = rows.map((r) => ({
     id: r.id, created_at: r.created_at, author_name: r.author_name, title: r.title, body: r.body,
-    image_url: r.image_url || "", author_tag: r.author_tag || "",
+    image_url: r.image_url || "", author_tag: r.author_tag || "", author_photo: r.author_photo || "",
     author_role: effectiveRole({ email: r.author_email, role: r.author_role }, env),
     pinned: !!r.pinned, reactions: (summary[r.id] && summary[r.id].counts) || {}, mine: (summary[r.id] && summary[r.id].mine) || {},
   }));
@@ -526,10 +532,10 @@ async function appPostAnnouncement(request, env) {
   return json({ ok: true });
 }
 
-// Image upload for announcements (staff only). Stored in the MEDIA R2 bucket.
+// Image upload (any member: profile photos; staff: announcement images). Stored in the MEDIA R2 bucket.
 async function appUpload(request, env) {
   const me = await currentMember(request, env);
-  if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
   if (!env.MEDIA) return json({ ok: false, error: "Image upload is not set up yet. Add the R2 bucket binding MEDIA in Cloudflare." }, 503);
   const ct = request.headers.get("Content-Type") || "";
   if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(ct)) return json({ ok: false, error: "Please upload a PNG, JPG, WEBP or GIF image." }, 400);
@@ -571,8 +577,8 @@ async function appReact(request, env) {
 async function appMembersAdmin(request, env) {
   const me = await currentMember(request, env);
   if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
-  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation, can_review, tag FROM members WHERE activated_at IS NOT NULL AND status='approved' ORDER BY full_name").all()).results || [];
-  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation, can_review: !!r.can_review, tag: r.tag || "" }));
+  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation, can_review, tag, avatar_url FROM members WHERE activated_at IS NOT NULL AND status='approved' ORDER BY full_name").all()).results || [];
+  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation, can_review: !!r.can_review, tag: r.tag || "", avatar_url: r.avatar_url || "" }));
   return json({ ok: true, members, me_role: me.effective_role });
 }
 

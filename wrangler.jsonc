@@ -13,5 +13,11 @@
       "database_name": "genf-members",
       "database_id": "b02bd354-c874-4f5c-ba67-57f963bab3b8"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "genf-media"
+    }
   ]
 }

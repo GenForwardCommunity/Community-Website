@@ -141,6 +141,8 @@
   .dir .bio{font-size:.98rem;margin-top:8px;color:#23303f}
   .dir .skills{font-size:.9rem;margin-top:8px;color:var(--muted)}
   .dir .skills b{color:var(--ink);font-weight:700}
+  .quote{font-style:italic;color:var(--purple-d);font-size:1.02rem;margin-top:10px;padding-left:12px;border-left:3px solid var(--lime)}
+  .photorow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
   .mrow{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
   .mrow:last-child{border-bottom:none}
   .mrow .who{flex:1;min-width:0}
@@ -236,11 +238,11 @@
     <button id="logoutBtn">Log out</button>
   </header>
   <nav class="tabs" id="tabs">
-    <button data-tab="home" class="active">Home</button>
-    <button data-tab="directory">Directory</button>
-    <button data-tab="profile">Profile</button>
-    <button data-tab="applicants" class="hidden" id="tabApplicants">Applicants</button>
-    <button data-tab="members" class="hidden" id="tabMembers">Members</button>
+    <button data-tab="home" class="active">Community</button>
+    <button data-tab="directory">Members</button>
+    <button data-tab="profile">My Profile</button>
+    <button data-tab="applicants" class="hidden" id="tabApplicants">Applications</button>
+    <button data-tab="members" class="hidden" id="tabMembers">Manage</button>
   </nav>
   <main id="main"></main>
 </div>
@@ -276,8 +278,10 @@
 
   function initials(name){ var p=(name||'').trim().split(/\s+/); var a=(p[0]||'')[0]||''; var b=(p.length>1?p[p.length-1][0]:'')||''; return (a+b).toUpperCase()||'?'; }
   function hashIdx(s,n){ var h=0; s=s||''; for(var i=0;i<s.length;i++){ h=(h*31+s.charCodeAt(i))>>>0; } return h%n; }
-  function avatar(name,size){ var a=el('div','av'); a.style.width=a.style.height=size+'px'; a.style.fontSize=Math.round(size*0.4)+'px';
-    a.style.background=AV_COLORS[hashIdx(name,AV_COLORS.length)]; a.textContent=initials(name); return a; }
+  function avatar(name,photo,size){ var a=el('div','av'); a.style.width=a.style.height=size+'px';
+    if(photo){ a.style.backgroundImage='url("'+photo+'")'; a.style.backgroundSize='cover'; a.style.backgroundPosition='center'; }
+    else { a.style.fontSize=Math.round(size*0.4)+'px'; a.style.background=AV_COLORS[hashIdx(name,AV_COLORS.length)]; a.textContent=initials(name); }
+    return a; }
   function roleChip(role){ return el('span','chip role-'+role, role==='superadmin'?'Super Admin':role==='admin'?'Admin':'Member'); }
   function tagChip(t){ return el('span','chip tag', t); }
 
@@ -345,7 +349,7 @@
   var apStatus='pending';
   async function renderApplicants(){
     main.innerHTML='';
-    main.appendChild(el('h2','h','Applicants'));
+    main.appendChild(el('h2','h','Membership applications'));
     var filt=el('div','filters');
     ['pending','approved','rejected','all'].forEach(function(s){
       var b=el('button',null, s.charAt(0).toUpperCase()+s.slice(1)); if(s===apStatus)b.className='active';
@@ -363,7 +367,7 @@
   }
   function applicantCard(m){
     var c=el('div','card');
-    var by=el('div','byline'); by.appendChild(avatar(m.full_name,46));
+    var by=el('div','byline'); by.appendChild(avatar(m.full_name,null,46));
     var who=el('div','who'); var n=el('div','n'); n.appendChild(document.createTextNode(m.full_name||'')); n.appendChild(el('span','chip st-'+m.status, m.status)); who.appendChild(n);
     who.appendChild(el('div','when', fmtDateTime(m.created_at))); by.appendChild(who); c.appendChild(by);
     var meta=el('div','appmeta'); meta.textContent=[m.age_range,m.gender,m.location,m.occupation].filter(Boolean).join(' · '); c.appendChild(meta);
@@ -481,7 +485,7 @@
 
   function annCard(a, emojis){
     var c=el('div','card ann');
-    var by=el('div','byline'); by.appendChild(avatar(a.author_name,44));
+    var by=el('div','byline'); by.appendChild(avatar(a.author_name,a.author_photo,44));
     var who=el('div','who'); var n=el('div','n'); n.appendChild(document.createTextNode(a.author_name||''));
     if(a.author_tag) n.appendChild(tagChip(a.author_tag));
     else if(a.author_role && a.author_role!=='member') n.appendChild(roleChip(a.author_role));
@@ -529,7 +533,7 @@
     if(!j.members.length){ wrap.appendChild(el('div','empty','No members are listed yet. Opt in from your Profile tab.')); return; }
     j.members.forEach(function(m){
       var c=el('div','card dir');
-      var by=el('div','byline'); by.appendChild(avatar(m.full_name,46));
+      var by=el('div','byline'); by.appendChild(avatar(m.full_name,m.avatar_url,46));
       var who=el('div','who'); var n=el('div','n'); n.style.fontFamily="'Montserrat',sans-serif"; n.style.fontWeight='800'; n.style.fontSize='1.05rem'; n.style.display='flex'; n.style.alignItems='center'; n.style.gap='7px'; n.style.flexWrap='wrap';
       n.appendChild(document.createTextNode(m.full_name||''));
       if(m.tag) n.appendChild(tagChip(m.tag)); else if(m.role&&m.role!=='member') n.appendChild(roleChip(m.role));
@@ -537,6 +541,7 @@
       var sub=[m.occupation,m.location].filter(Boolean).join(' · ');
       if(sub) who.appendChild(el('div','sub',sub));
       by.appendChild(who); c.appendChild(by);
+      if(m.quote) c.appendChild(el('div','quote','“'+m.quote+'”'));
       if(m.bio) c.appendChild(el('div','bio',m.bio));
       if(m.skills){ var sk=el('div','skills'); sk.appendChild(el('b',null,'Skills: ')); sk.appendChild(document.createTextNode(m.skills)); c.appendChild(sk); }
       if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var p=el('div','skills'); var a=el('a',null,'View profile ↗'); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; p.appendChild(a); c.appendChild(p); }
@@ -548,11 +553,37 @@
   function renderProfile(){
     main.appendChild(el('h2','h','Your profile'));
     var c=el('div','card');
-    var idv=el('div','identity'); idv.appendChild(avatar(me.full_name,56));
+    var avatarUrl = me.avatar_url || '';
+    var idv=el('div','identity'); var avEl=avatar(me.full_name,avatarUrl,64); idv.appendChild(avEl);
     var lines=el('div','lines'); lines.appendChild(el('div','nm', me.full_name));
     var sub=el('div','sub'); sub.textContent=me.email; lines.appendChild(sub);
     var rl=el('div','sub'); rl.style.marginTop='4px'; rl.appendChild(roleChip(me.role)); if(me.tag) rl.appendChild(tagChip(me.tag)); lines.appendChild(rl);
     idv.appendChild(lines); c.appendChild(idv);
+
+    // display photo (everyone)
+    var photoFile=el('input'); photoFile.type='file'; photoFile.accept='image/*'; photoFile.style.display='none';
+    var photoBtn=el('button','addimg'); photoBtn.type='button'; photoBtn.textContent = avatarUrl ? '📷  Change photo' : '📷  Add display photo';
+    var photoMsg=el('div','fieldnote');
+    var photoRow=el('div','photorow'); photoRow.appendChild(photoBtn);
+    if(avatarUrl){ var rmP=el('button','btn ghost','Remove'); rmP.type='button'; rmP.style.minHeight='44px'; rmP.style.padding='10px 14px';
+      rmP.addEventListener('click',function(){ avatarUrl=''; repaintAv(); photoBtn.textContent='📷  Add display photo'; rmP.remove(); }); photoRow.appendChild(rmP); }
+    function repaintAv(){ var na=avatar(me.full_name,avatarUrl,64); idv.replaceChild(na, avEl); avEl=na; }
+    photoBtn.addEventListener('click',function(){ photoFile.click(); });
+    photoFile.addEventListener('change',function(){
+      var f=photoFile.files&&photoFile.files[0]; if(!f) return;
+      photoMsg.textContent='Optimising photo…'; photoBtn.disabled=true;
+      compressImage(f, 512, function(blob){
+        if(!blob){ photoMsg.textContent='Could not read that image.'; photoBtn.disabled=false; return; }
+        fetch('/api/app/upload',{method:'POST',headers:{'Content-Type':blob.type},body:blob}).then(function(r){return r.json().catch(function(){return{};});}).then(function(j){
+          photoBtn.disabled=false; photoFile.value='';
+          if(j.ok){ avatarUrl=j.url; repaintAv(); photoBtn.textContent='📷  Change photo'; photoMsg.textContent=''; }
+          else { photoMsg.textContent=j.error||'Upload failed.'; }
+        }).catch(function(){ photoBtn.disabled=false; photoMsg.textContent='Upload failed.'; });
+      });
+    });
+    c.appendChild(el('label',null,'Display photo'));
+    c.appendChild(photoRow); c.appendChild(photoFile); c.appendChild(photoMsg);
+
     c.appendChild(el('div','divider'));
 
     var tagI=null;
@@ -566,6 +597,10 @@
     c.appendChild(el('div','fieldnote','Shown in the member directory.'));
     var bio=el('textarea'); bio.value=me.bio||''; bio.placeholder='A line about you, what you do and what you are looking for.'; c.appendChild(bio);
 
+    c.appendChild(el('label',null,'Favourite quote'));
+    c.appendChild(el('div','fieldnote','A line that represents you (optional).'));
+    var quote=el('input'); quote.value=me.quote||''; quote.maxLength=200; quote.placeholder='e.g. Build the thing you wish existed.'; c.appendChild(quote);
+
     c.appendChild(el('label',null,'LinkedIn / social / portfolio link'));
     var social=el('input'); social.type='url'; social.value=me.social_link||''; social.placeholder='https://…'; c.appendChild(social);
 
@@ -575,11 +610,11 @@
     var m=el('div','msg'); var save=el('button','btn','Save profile');
     save.addEventListener('click', async function(){
       m.className='msg'; m.textContent=''; save.disabled=true; save.textContent='Saving…';
-      var payload={bio:bio.value,social_link:social.value,show_in_directory:chk.checked?1:0};
+      var payload={bio:bio.value,social_link:social.value,show_in_directory:chk.checked?1:0,quote:quote.value,avatar_url:avatarUrl};
       if(tagI) payload.tag=tagI.value;
       var r=await api('/api/app/profile',{method:'POST',body:JSON.stringify(payload)});
       var j=await r.json().catch(function(){return{};});
-      if(j.ok){ me.bio=bio.value; me.social_link=social.value; me.show_in_directory=chk.checked; if(tagI){ me.tag=tagI.value; paintMe(); } m.className='msg ok'; m.textContent='Saved.'; }
+      if(j.ok){ me.bio=bio.value; me.social_link=social.value; me.show_in_directory=chk.checked; me.quote=quote.value; me.avatar_url=avatarUrl; if(tagI){ me.tag=tagI.value; } paintMe(); m.className='msg ok'; m.textContent='Saved.'; }
       else { m.className='msg err'; m.textContent=j.error||'Could not save.'; }
       save.disabled=false; save.textContent='Save profile';
     });
@@ -588,7 +623,7 @@
 
   /* ---- members admin ---- */
   async function renderMembers(){
-    main.appendChild(el('h2','h','Members'));
+    main.appendChild(el('h2','h','Manage members'));
     var wrap=el('div'); main.appendChild(wrap); wrap.appendChild(el('div','empty','Loading…'));
     var r=await api('/api/app/members-admin'); var j=await r.json().catch(function(){return{};});
     wrap.innerHTML='';
@@ -599,7 +634,8 @@
     hint.textContent = canRole ? 'Promote members to Admin and grant "Can review" to the Community & Membership team. Super admins are fixed by the founders.' : 'Admins can see the member list. Only super admins can change roles or grant review access.';
     card.appendChild(hint);
     j.members.forEach(function(m){
-      var row=el('div','mrow'); row.appendChild(avatar(m.full_name,40));
+      var row=el('div','mrow');
+      row.appendChild(avatar(m.full_name,m.avatar_url,40));
       var who=el('div','who'); var n=el('div','n'); n.appendChild(document.createTextNode(m.full_name||''));
       var rb=roleChip(m.role); n.appendChild(rb);
       if(m.tag) n.appendChild(tagChip(m.tag));
@@ -638,7 +674,7 @@
   function paintMe(){
     document.getElementById('meName').textContent=me.full_name;
     var mt=document.getElementById('meTag'); mt.textContent = me.tag ? me.tag : (me.role==='superadmin'?'Super Admin':me.role==='admin'?'Admin':'Member');
-    var av=document.getElementById('meAv'); av.innerHTML=''; av.appendChild(avatar(me.full_name,38));
+    var av=document.getElementById('meAv'); av.innerHTML=''; av.appendChild(avatar(me.full_name,me.avatar_url,38));
   }
 
   /* ---- boot ---- */
