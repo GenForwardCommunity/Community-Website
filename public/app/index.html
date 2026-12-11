@@ -18,7 +18,7 @@
   /* top bar */
   header{position:sticky;top:0;z-index:5;background:var(--navy);color:var(--cream);
     display:flex;align-items:center;gap:10px;padding:12px max(14px,env(safe-area-inset-left,0))}
-  .mk{width:34px;height:34px;flex:0 0 auto}
+  .mk{width:34px;height:34px;flex:0 0 auto;object-fit:contain}
   .word{font-family:'Montserrat',sans-serif;font-weight:800;letter-spacing:-.01em}
   .word i{color:var(--orange);font-style:normal}
   .spacer{flex:1}
@@ -99,10 +99,25 @@
   .blk{margin-top:8px;font-size:.9rem;white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
   .blk .t{color:var(--muted);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
 
+  /* email preview modal */
+  .modal{position:fixed;inset:0;background:rgba(11,31,58,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:40}
+  .modal.open{display:flex}
+  .sheet{background:#fff;border-radius:18px;max-width:640px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+  .sheet h3{font-family:'Montserrat',sans-serif;font-weight:800;font-size:1.1rem;padding:18px 20px 4px}
+  .sheet .to{color:var(--muted);font-size:.84rem;padding:0 20px 12px}
+  .sheet .to b{color:var(--navy)}
+  .sheet iframe{border:none;width:100%;flex:1;min-height:320px;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .sheet .macts{display:flex;gap:10px;justify-content:flex-end;padding:14px 20px;flex-wrap:wrap;align-items:center}
+  .sheet .mstatus{margin-right:auto;font-size:.82rem;color:var(--muted)}
+  .sheet .mstatus.ok{color:#1e9e57} .sheet .mstatus.bad{color:#c0392b}
+  .b-send{background:var(--orange);color:var(--navy);border:none;font-family:'Montserrat',sans-serif;font-weight:800;border-radius:11px;padding:11px 18px;font-size:.9rem;cursor:pointer}
+  .b-send:disabled{opacity:.6;cursor:default}
+  .b-cancel{background:none;border:1px solid var(--line);color:var(--muted);border-radius:11px;padding:11px 16px;font:inherit;cursor:pointer}
+
   /* login */
   .login{max-width:380px;margin:12vh auto 0}
   .login .card{padding:26px 22px}
-  .login .mk{width:48px;height:48px;display:block;margin:0 auto 12px}
+  .login .mk{width:64px;height:64px;display:block;margin:0 auto 12px}
   .login h1{font-family:'Montserrat',sans-serif;font-weight:800;font-size:1.4rem;text-align:center}
   .login p{color:var(--muted);font-size:.9rem;text-align:center;margin:6px 0 18px}
   .login .btn{width:100%}
@@ -113,7 +128,7 @@
 <!-- login -->
 <div id="loginView" class="login hidden">
   <div class="card">
-    <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#6035C9"/><text x="33" y="46" font-family="Montserrat,Arial,sans-serif" font-size="40" font-weight="800" font-style="italic" fill="#FF6B25" text-anchor="middle">F</text></svg>
+    <img class="mk" src="/genf-logo.webp" alt="GEN FORWARD logo">
     <h1>GEN FORWARD Members</h1>
     <p>Sign in to your member account.</p>
     <form id="loginForm">
@@ -130,7 +145,7 @@
 <!-- app -->
 <div id="appView" class="hidden">
   <header>
-    <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#6035C9"/><text x="33" y="46" font-family="Montserrat,Arial,sans-serif" font-size="40" font-weight="800" font-style="italic" fill="#FF6B25" text-anchor="middle">F</text></svg>
+    <img class="mk" src="/genf-logo.webp" alt="GEN FORWARD logo">
     <span class="word">GEN<i>F</i></span>
     <span class="spacer"></span>
     <span class="chip"><span class="nm" id="meName"></span><span class="rl" id="meRole"></span></span>
@@ -144,6 +159,20 @@
     <button data-tab="members" class="hidden" id="tabMembers">Members</button>
   </nav>
   <main id="main"></main>
+</div>
+
+<!-- welcome email preview -->
+<div class="modal" id="emailModal">
+  <div class="sheet">
+    <h3>Welcome email preview</h3>
+    <div class="to">To: <b id="emTo"></b> · from hello@genforward.net</div>
+    <iframe id="emFrame" title="Email preview" sandbox=""></iframe>
+    <div class="macts">
+      <span class="mstatus" id="emStatus"></span>
+      <button class="b-cancel" id="emCancel">Cancel</button>
+      <button class="b-send" id="emSend">Send welcome email</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -191,18 +220,35 @@
 
   /* ---- applicants (reviewers: super admin + granted can_review) ---- */
   var apStatus='pending';
-  function welcomeMailtoApp(m){
-    var first=(m.full_name||'').trim().split(/\s+/)[0]||'there';
-    var link=location.origin+'/activate'+(m.activation_token?('?token='+encodeURIComponent(m.activation_token)):'');
-    var subject='You are in. Welcome to GEN FORWARD 🧡';
-    var bodyTxt='Hi '+first+',\n\nYou are in. Welcome to GEN FORWARD.\n\n'
-      +'Activate your member account with your personal link:\n'+link+'\n\n'
-      +'Inside you can meet other members and find collaborators, get first access to our events, '
-      +'opportunities and partner openings, and share what you are building and what you need.\n\n'
-      +'See you inside.\nGEN FORWARD. Connect. Grow. Shape tomorrow.';
-    return 'mailto:'+encodeURIComponent(m.email||'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(bodyTxt);
+  // welcome email preview + send
+  var emModal=document.getElementById('emailModal');
+  var emFrame=document.getElementById('emFrame'), emTo=document.getElementById('emTo'), emStatus=document.getElementById('emStatus');
+  var emSend=document.getElementById('emSend'), emCancel=document.getElementById('emCancel');
+  var emId=null;
+  function emClose(){ emModal.classList.remove('open'); emFrame.srcdoc=''; emId=null; }
+  emCancel.addEventListener('click', emClose);
+  emModal.addEventListener('click', function(e){ if(e.target===emModal) emClose(); });
+  async function openAppEmail(m){
+    emId=m.id; emStatus.textContent=''; emStatus.className='mstatus'; emTo.textContent=m.email||'';
+    emFrame.srcdoc='<p style="font-family:sans-serif;color:#5a6473;padding:16px">Loading preview…</p>';
+    emSend.disabled=false; emSend.textContent='Send welcome email'; emModal.classList.add('open');
+    var r=await api('/api/app/welcome-preview?id='+encodeURIComponent(m.id));
+    if(r.status===401){ emClose(); show('login'); return; }
+    var j=await r.json().catch(function(){return{};});
+    if(!j.ok){ emFrame.srcdoc='<p style="font-family:sans-serif;color:#c0392b;padding:16px">'+(j.error||'Could not build preview.')+'</p>'; return; }
+    emTo.textContent=j.to||m.email||''; emFrame.srcdoc=j.html||'';
   }
+  emSend.addEventListener('click', async function(){
+    if(emId==null) return;
+    emSend.disabled=true; emSend.textContent='Sending…'; emStatus.className='mstatus'; emStatus.textContent='';
+    var r=await api('/api/app/send-welcome',{method:'POST',body:JSON.stringify({id:emId})});
+    if(r.status===401){ emClose(); show('login'); return; }
+    var j=await r.json().catch(function(){return{};});
+    if(r.ok && j.ok){ emStatus.className='mstatus ok'; emStatus.textContent='Sent ✓'; emSend.textContent='Sent'; setTimeout(emClose,900); renderApplicants(); }
+    else { emStatus.className='mstatus bad'; emStatus.textContent=(j && j.error)||'Could not send.'; emSend.disabled=false; emSend.textContent='Try again'; }
+  });
   async function renderApplicants(){
+    main.innerHTML='';
     main.appendChild(el('h2','h','Applicants'));
     var filt=el('nav','tabs'); filt.style.position='static'; filt.style.border='none'; filt.style.margin='0 0 10px';
     ['pending','approved','rejected','all'].forEach(function(s){
@@ -229,7 +275,7 @@
     meta.textContent=[m.age_range,m.gender,m.location,m.occupation].filter(Boolean).join(' · ');
     c.appendChild(meta);
     var meta2=el('div','meta');
-    if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var a=el('a',null,m.social_link); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; meta2.appendChild(document.createTextNode('Social: ')); meta2.appendChild(a); meta2.appendChild(document.createElement('br')); }
+    if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var a=el('a',null,m.social_link); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; meta2.appendChild(document.createTextNode((m.social_platform?('Social · '+m.social_platform):'Social')+': ')); meta2.appendChild(a); meta2.appendChild(document.createElement('br')); }
     meta2.appendChild(document.createTextNode((m.phone||'')+'  ·  '+(m.email||'')));
     c.appendChild(meta2);
     var det=el('details'); det.appendChild(el('summary',null,'Reason & skills'));
@@ -241,7 +287,7 @@
       acts.appendChild(actBtn('Approve to General','b-approve',function(){ applicantAct(m.id,'approve'); }));
       acts.appendChild(actBtn('Reject','b-reject',function(){ applicantAct(m.id,'reject'); }));
     } else if(m.status==='approved'){
-      var w=el('a','b-welcome','✉ Send welcome'); w.href=welcomeMailtoApp(m); acts.appendChild(w);
+      acts.appendChild(actBtn('✉ Send welcome','b-welcome',function(){ openAppEmail(m); }));
       acts.appendChild(actBtn('Move to pending','b-ghost',function(){ applicantAct(m.id,'reset'); }));
     } else {
       acts.appendChild(actBtn('Reconsider','b-ghost',function(){ applicantAct(m.id,'reset'); }));

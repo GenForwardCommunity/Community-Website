@@ -63,7 +63,8 @@ async function ensureSchema(env) {
       "reason TEXT, skills TEXT, consent INTEGER, " +
       "status TEXT DEFAULT 'pending', tier TEXT, reviewed_at TEXT, " +
       "activation_token TEXT, activated_at TEXT, password_hash TEXT, password_salt TEXT, " +
-      "role TEXT DEFAULT 'member', show_in_directory INTEGER DEFAULT 1, bio TEXT, can_review INTEGER DEFAULT 0)"
+      "role TEXT DEFAULT 'member', show_in_directory INTEGER DEFAULT 1, bio TEXT, can_review INTEGER DEFAULT 0, " +
+      "social_platform TEXT, welcomed_at TEXT)"
   ).run();
   const alters = [
     "ALTER TABLE members ADD COLUMN social_link TEXT",
@@ -78,6 +79,8 @@ async function ensureSchema(env) {
     "ALTER TABLE members ADD COLUMN show_in_directory INTEGER DEFAULT 1",
     "ALTER TABLE members ADD COLUMN bio TEXT",
     "ALTER TABLE members ADD COLUMN can_review INTEGER DEFAULT 0",
+    "ALTER TABLE members ADD COLUMN social_platform TEXT",
+    "ALTER TABLE members ADD COLUMN welcomed_at TEXT",
   ];
   for (const a of alters) { try { await env.DB.prepare(a).run(); } catch (_) {} }
   await env.DB.prepare(
@@ -152,10 +155,11 @@ async function handleRegister(request, env) {
     try {
       await ensureSchema(env);
       await env.DB.prepare(
-        "INSERT INTO members (created_at, full_name, age_range, gender, location, phone, email, occupation, social_link, reason, skills, consent, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'pending')"
+        "INSERT INTO members (created_at, full_name, age_range, gender, location, phone, email, occupation, social_link, social_platform, reason, skills, consent, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')"
       ).bind(
         new Date().toISOString(), data.full_name, data.age_range, data.gender || "", data.location,
-        data.phone, data.email, data.occupation, data.social_link || "", data.reason, data.skills, 1
+        data.phone, data.email, data.occupation, data.social_link || "", String(data.social_platform || "").slice(0, 40),
+        data.reason, data.skills, 1
       ).run();
     } catch (_) { return json({ ok: false, error: "Could not save right now. Please try again." }, 500); }
     return json({ ok: true, stored: true });
@@ -221,6 +225,119 @@ async function adminUpdate(request, env) {
       .bind(status, action === "reject" ? null : null, reviewedAt, id).run();
   }
   return json({ ok: true });
+}
+
+/* ---------- welcome email (shared by review console + app) ---------- */
+
+function escHtml(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// Builds the branded welcome email for an approved member.
+function welcomeEmail(m, env) {
+  const first = escHtml(String(m.full_name || "").trim().split(/\s+/)[0] || "there");
+  const appBase = String(env.APP_BASE || "https://app.genforward.net").replace(/\/+$/, "");
+  const siteBase = String(env.SITE_BASE || "https://genforward.net").replace(/\/+$/, "");
+  const link = appBase + "/activate" + (m.activation_token ? "?token=" + encodeURIComponent(m.activation_token) : "");
+  const logo = siteBase + "/genf-logo.webp";
+  const subject = "You are in. Welcome to GEN FORWARD";
+  const text =
+    "Hi " + (m.full_name || "there").split(/\s+/)[0] + ",\n\n" +
+    "You are in. Welcome to GEN FORWARD.\n\n" +
+    "Activate your member account with your personal link:\n" + link + "\n\n" +
+    "Inside you can meet other members and find collaborators, get first access to our events, " +
+    "opportunities and partner openings, and share what you are building and what you need.\n\n" +
+    "See you inside.\nGEN FORWARD. Connect. Grow. Shape tomorrow.";
+  const html =
+`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#F8F5EF;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F8F5EF;padding:28px 12px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#0B1F3A;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid rgba(11,31,58,.12);">
+<tr><td style="background:#0B1F3A;padding:22px 28px;" align="left">
+<img src="${logo}" alt="GEN FORWARD" width="46" height="46" style="display:inline-block;vertical-align:middle;border:0;">
+<span style="color:#F8F5EF;font-weight:800;font-size:18px;letter-spacing:.3px;vertical-align:middle;margin-left:10px;">GEN FORWARD</span>
+</td></tr>
+<tr><td style="padding:30px 28px 8px;">
+<h1 style="margin:0 0 6px;font-size:24px;font-weight:800;color:#0B1F3A;">You are in, ${first}. 🧡</h1>
+<p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#44505f;">Welcome to GEN FORWARD. Your membership has been approved to the <b style="color:#0B1F3A;">General tier</b>.</p>
+</td></tr>
+<tr><td align="center" style="padding:4px 28px 22px;">
+<a href="${link}" style="display:inline-block;background:#FF6B25;color:#0B1F3A;font-weight:800;font-size:16px;text-decoration:none;padding:14px 30px;border-radius:12px;">Activate your account</a>
+<p style="margin:12px 0 0;font-size:12px;color:#8a93a0;">Your personal link, just for you.</p>
+</td></tr>
+<tr><td style="padding:0 28px 26px;">
+<p style="margin:0;font-size:15px;line-height:1.7;color:#44505f;">Inside you can:</p>
+<ul style="margin:8px 0 0;padding-left:20px;font-size:15px;line-height:1.7;color:#44505f;">
+<li>Meet other members and find collaborators</li>
+<li>Get first access to our events, opportunities and partner openings</li>
+<li>Share what you are building and what you need</li>
+</ul>
+</td></tr>
+<tr><td style="background:#F8F5EF;padding:18px 28px;border-top:1px solid rgba(11,31,58,.1);">
+<p style="margin:0;font-size:13px;color:#8a93a0;">GEN FORWARD · Connect. Grow. Shape tomorrow.<br><a href="${siteBase}" style="color:#6035C9;text-decoration:none;">genforward.net</a></p>
+</td></tr>
+</table></td></tr></table></body></html>`;
+  return { to: m.email || "", subject, html, text };
+}
+
+async function sendViaResend(env, msg) {
+  if (!env.RESEND_API_KEY) {
+    return { ok: false, status: 503, error: "Email sending is not set up yet. Add the RESEND_API_KEY secret in Cloudflare to enable automatic sending." };
+  }
+  if (!msg.to) return { ok: false, status: 400, error: "This member has no email address on file." };
+  const from = env.MAIL_FROM || "GEN FORWARD <hello@genforward.net>";
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
+    });
+    if (r.ok) return { ok: true };
+    let detail = "";
+    try { const j = await r.json(); detail = (j && (j.message || j.name)) || ""; } catch (_) {}
+    return { ok: false, status: 502, error: "Email service rejected the send" + (detail ? ": " + detail : " (check the domain is verified in Resend).") };
+  } catch (_) {
+    return { ok: false, status: 502, error: "Could not reach the email service. Please try again." };
+  }
+}
+
+async function loadMemberById(env, id) {
+  const n = parseInt(id, 10);
+  if (!n) return null;
+  return (await env.DB.prepare("SELECT * FROM members WHERE id=?").bind(n).all()).results[0] || null;
+}
+
+// Preview + send, shared logic once the caller has authorized.
+async function doWelcomePreview(env, id) {
+  await ensureSchema(env);
+  const m = await loadMemberById(env, id);
+  if (!m) return json({ ok: false, error: "Applicant not found." }, 404);
+  const e = welcomeEmail(m, env);
+  return json({ ok: true, to: e.to, subject: e.subject, html: e.html });
+}
+async function doWelcomeSend(env, id) {
+  await ensureSchema(env);
+  const m = await loadMemberById(env, id);
+  if (!m) return json({ ok: false, error: "Applicant not found." }, 404);
+  if (m.status !== "approved") return json({ ok: false, error: "Approve the applicant before sending the welcome." }, 400);
+  if (!m.activation_token) return json({ ok: false, error: "No activation link yet. Move to pending and approve again." }, 400);
+  const res = await sendViaResend(env, welcomeEmail(m, env));
+  if (!res.ok) return json({ ok: false, error: res.error }, res.status || 502);
+  try { await env.DB.prepare("UPDATE members SET welcomed_at=? WHERE id=?").bind(new Date().toISOString(), m.id).run(); } catch (_) {}
+  return json({ ok: true });
+}
+
+async function adminWelcomePreview(request, env) {
+  if (!(await isAdminAuthed(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.DB) return json({ ok: false, error: "No database bound." }, 503);
+  return doWelcomePreview(env, new URL(request.url).searchParams.get("id"));
+}
+async function adminSendWelcome(request, env) {
+  if (!(await isAdminAuthed(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!env.DB) return json({ ok: false, error: "No database bound." }, 503);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  return doWelcomeSend(env, body && body.id);
 }
 
 /* ---------- members platform (app.genforward.net) ---------- */
@@ -441,9 +558,10 @@ async function appApplicants(request, env) {
   ).all()).results[0] || {};
   const members = (rows || []).map((r) => ({
     id: r.id, created_at: r.created_at, full_name: r.full_name, age_range: r.age_range, gender: r.gender,
-    location: r.location, phone: r.phone, email: r.email, occupation: r.occupation, social_link: r.social_link,
+    location: r.location, phone: r.phone, email: r.email, occupation: r.occupation,
+    social_link: r.social_link, social_platform: r.social_platform || "",
     reason: r.reason, skills: r.skills, status: r.status, tier: r.tier, activation_token: r.activation_token,
-    activated_at: r.activated_at,
+    activated_at: r.activated_at, welcomed_at: r.welcomed_at,
   }));
   return json({ ok: true, members, counts: { pending: c.pending || 0, approved: c.approved || 0, rejected: c.rejected || 0, all: c.all_count || 0 } });
 }
@@ -465,6 +583,18 @@ async function appApplicantUpdate(request, env) {
     await env.DB.prepare("UPDATE members SET status=?, reviewed_at=? WHERE id=?").bind(status, reviewedAt, id).run();
   }
   return json({ ok: true });
+}
+
+async function appWelcomePreview(request, env) {
+  const me = await currentMember(request, env);
+  if (!canReview(me)) return json({ ok: false, error: "forbidden" }, 403);
+  return doWelcomePreview(env, new URL(request.url).searchParams.get("id"));
+}
+async function appSendWelcome(request, env) {
+  const me = await currentMember(request, env);
+  if (!canReview(me)) return json({ ok: false, error: "forbidden" }, 403);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  return doWelcomeSend(env, body && body.id);
 }
 
 async function appSetRole(request, env) {
@@ -501,6 +631,8 @@ export default {
     if (p === "/api/admin/logout" && method === "POST") return adminLogout();
     if (p === "/api/admin/members" && method === "GET") return adminList(request, env);
     if (p === "/api/admin/update" && method === "POST") return adminUpdate(request, env);
+    if (p === "/api/admin/welcome-preview" && method === "GET") return adminWelcomePreview(request, env);
+    if (p === "/api/admin/send-welcome" && method === "POST") return adminSendWelcome(request, env);
     // Members platform API
     if (p === "/api/app/activate" && method === "GET") return appActivateInfo(request, env);
     if (p === "/api/app/activate" && method === "POST") return appActivate(request, env);
@@ -517,6 +649,8 @@ export default {
     if (p === "/api/app/review-access" && method === "POST") return appReviewAccess(request, env);
     if (p === "/api/app/applicants" && method === "GET") return appApplicants(request, env);
     if (p === "/api/app/applicants/update" && method === "POST") return appApplicantUpdate(request, env);
+    if (p === "/api/app/welcome-preview" && method === "GET") return appWelcomePreview(request, env);
+    if (p === "/api/app/send-welcome" && method === "POST") return appSendWelcome(request, env);
 
     // app.genforward.net serves the members app from /app/*.
     // Redirect non-API, non-/app paths to the /app-prefixed path, then serve
