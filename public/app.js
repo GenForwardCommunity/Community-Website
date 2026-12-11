@@ -30,7 +30,7 @@
     set('hero-title', esc(h.title_lead) + ' <em>' + esc(h.title_accent) + '</em>');
     set('hero-sub', esc(h.subtitle));
     set('hero-cta',
-      '<a class="btn" href="' + mailto(email, 'I want to join Gen Forward') + '">' + esc(h.cta_primary || 'Join GenF') + '</a>' +
+      '<a class="btn" href="/join">' + esc(h.cta_primary || 'Join GenF') + '</a>' +
       '<a class="btn ghost" href="#pillars">' + esc(h.cta_secondary || 'Our six pillars') + ' ↗</a>');
 
     /* strip = pillar names */
@@ -59,7 +59,7 @@
     set('join-heading', esc(j.heading_lead) + ' <em style="color:var(--lime)">' + esc(j.heading_accent) + '</em>');
     set('join-text', esc(j.text));
     var jc = q('join-cta');
-    if (jc) { jc.textContent = j.cta || 'Join GenF'; jc.setAttribute('href', mailto(email, 'I want to join Gen Forward')); }
+    if (jc) { jc.textContent = j.cta || 'Join GenF'; jc.setAttribute('href', '/join'); }
 
     /* contact link in nav */
     var cu = q('contact-link');

@@ -6,7 +6,7 @@
 <title>Join GEN FORWARD</title>
 <meta name="description" content="Become a member of GEN FORWARD. Connect, grow, and shape tomorrow with young professionals.">
 <meta name="robots" content="noindex">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Ccircle%20cx='32'%20cy='32'%20r='30'%20fill='%236035C9'/%3E%3Ctext%20x='33'%20y='46'%20font-family='Arial,sans-serif'%20font-size='40'%20font-weight='900'%20font-style='italic'%20fill='%23FF6B25'%20text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -16,7 +16,9 @@
   body{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--cream);color:var(--navy);line-height:1.55}
   .wrap{max-width:620px;margin:0 auto;padding:28px 18px 64px}
   .top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-  .mk{width:46px;height:46px;flex:0 0 auto}
+  .mk{width:52px;height:52px;flex:0 0 auto;object-fit:contain}
+  .phone-row{display:grid;grid-template-columns:132px 1fr;gap:8px}
+  .hint{font-size:.8rem;color:var(--muted);font-weight:400;margin:-2px 0 7px}
   h1{font-family:'Montserrat',sans-serif;font-weight:800;font-size:clamp(1.8rem,5vw,2.4rem);letter-spacing:-.02em}
   .lede{color:var(--muted);margin:10px 0 24px}
   .lede em{font-style:normal;color:var(--orange);font-weight:600}
@@ -46,7 +48,7 @@
 <body>
 <div class="wrap">
   <div class="top">
-    <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#6035C9"/><text x="33" y="46" font-family="Montserrat,Arial,sans-serif" font-size="40" font-weight="800" font-style="italic" fill="#FF6B25" text-anchor="middle">F</text></svg>
+    <img class="mk" src="/genf-logo.webp" alt="GEN FORWARD logo">
     <div><h1>Join GEN FORWARD</h1></div>
   </div>
   <p class="lede">Young professionals deserve more than a career. Join a community to <em>connect, grow and shape tomorrow</em>. Fill the form below and we will welcome you in.</p>
@@ -83,7 +85,10 @@
     <div class="two">
       <div class="field">
         <label for="phone">Phone number <span class="req">*</span></label>
-        <input id="phone" name="phone" type="tel" autocomplete="tel" required>
+        <div class="phone-row">
+          <select id="phone_cc" name="phone_cc" aria-label="Country code" required></select>
+          <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="801 234 5678" required>
+        </div>
       </div>
       <div class="field">
         <label for="email">Email address <span class="req">*</span></label>
@@ -95,16 +100,31 @@
       <input id="occupation" name="occupation" type="text" placeholder="e.g. Data Analyst, Student, Entrepreneur" required>
     </div>
     <div class="field">
-      <label for="social_link">LinkedIn, social or portfolio link <span class="req">*</span></label>
-      <input id="social_link" name="social_link" type="url" inputmode="url" placeholder="e.g. https://linkedin.com/in/yourname" required>
+      <label for="social_platform">Your main social or portfolio profile <span class="req">*</span></label>
+      <div class="phone-row">
+        <select id="social_platform" name="social_platform" aria-label="Platform" required>
+          <option value="LinkedIn">LinkedIn</option>
+          <option value="Instagram">Instagram</option>
+          <option value="X">X (Twitter)</option>
+          <option value="Facebook">Facebook</option>
+          <option value="TikTok">TikTok</option>
+          <option value="YouTube">YouTube</option>
+          <option value="GitHub">GitHub</option>
+          <option value="Behance">Behance</option>
+          <option value="Website">Website / Portfolio</option>
+          <option value="Other">Other</option>
+        </select>
+        <input id="social_link" name="social_link" type="url" inputmode="url" placeholder="https://linkedin.com/in/yourname" required>
+      </div>
+      <div class="hint">Pick the platform, then paste the full link to your profile.</div>
     </div>
     <div class="field">
       <label for="reason">Why do you want to join, and what do you hope to get from GEN FORWARD? <span class="req">*</span></label>
-      <textarea id="reason" name="reason" required></textarea>
+      <textarea id="reason" name="reason" placeholder="e.g. I want to meet other young professionals, find collaborators for a side project, and grow into a product role." required></textarea>
     </div>
     <div class="field">
       <label for="skills">Your skills, interests and areas you can contribute <span class="req">*</span></label>
-      <textarea id="skills" name="skills" required></textarea>
+      <textarea id="skills" name="skills" placeholder="e.g. Skills: data analysis, Python, public speaking. Interests: fintech, community building. I can help with: mentoring, planning events." required></textarea>
     </div>
 
     <div class="consent">
@@ -133,6 +153,28 @@
 
   function showErr(m){ err.textContent = m; err.hidden = false; }
 
+  // Country codes (Nigeria default). Broad spread; common first.
+  var CODES=[
+    ['Nigeria','+234'],['Ghana','+233'],['Kenya','+254'],['South Africa','+27'],
+    ['Egypt','+20'],['Ethiopia','+251'],['Tanzania','+255'],['Uganda','+256'],
+    ['Rwanda','+250'],['Cameroon','+237'],["Côte d'Ivoire",'+225'],['Senegal','+221'],
+    ['Zambia','+260'],['Zimbabwe','+263'],['Morocco','+212'],
+    ['United States','+1'],['Canada','+1'],['United Kingdom','+44'],['Ireland','+353'],
+    ['Germany','+49'],['France','+33'],['Netherlands','+31'],['Spain','+34'],['Italy','+39'],
+    ['United Arab Emirates','+971'],['Saudi Arabia','+966'],['Qatar','+974'],
+    ['India','+91'],['Pakistan','+92'],['China','+86'],['Singapore','+65'],
+    ['Australia','+61'],['Brazil','+55'],['South Korea','+82'],['Japan','+81']
+  ];
+  (function(){
+    var sel=document.getElementById('phone_cc');
+    CODES.forEach(function(c){
+      var o=document.createElement('option');
+      o.value=c[1]; o.textContent=c[0]+' ('+c[1]+')';
+      if(c[0]==='Nigeria') o.selected=true;
+      sel.appendChild(o);
+    });
+  })();
+
   form.addEventListener('submit', async function(e){
     e.preventDefault();
     err.hidden = true;
@@ -142,6 +184,10 @@
     var data = {};
     new FormData(form).forEach(function(v,k){ data[k] = v; });
     data.consent = true;
+    // Combine country code with the phone number.
+    var cc = (data.phone_cc || '').trim();
+    data.phone = (cc + ' ' + (data.phone || '').trim()).trim();
+    delete data.phone_cc;
 
     btn.disabled = true; btn.textContent = 'Submitting...';
     try {
