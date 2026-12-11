@@ -79,6 +79,26 @@
   .msg.err{color:#c0392b}.msg.ok{color:#1b7a3d}
   .empty{color:var(--muted);text-align:center;padding:26px 10px}
 
+  /* applicants */
+  .ahead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:2px}
+  .ahead h3{font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:700;flex:1;min-width:0}
+  .badge.st-pending{background:rgba(255,107,37,.16);color:#b4521a}
+  .badge.st-approved{background:var(--lime);color:#243b06}
+  .badge.st-rejected{background:rgba(192,57,43,.12);color:#c0392b}
+  .acts{display:flex;flex-wrap:wrap;gap:8px}
+  .acts button,.acts a{font:inherit;font-size:.86rem;font-weight:700;border-radius:10px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);text-decoration:none;display:inline-block}
+  .b-approve{background:#2faa5e;color:#fff;border:none}
+  .b-reject{background:rgba(192,57,43,.1);color:#c0392b;border-color:rgba(192,57,43,.3)}
+  .b-welcome{background:var(--orange);color:#0B1F3A;border:none}
+  .b-ghost{background:none;color:var(--muted)}
+  details{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+  details summary{cursor:pointer;color:var(--muted);font-size:.82rem;font-weight:600;list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:"▸ ";color:var(--purple)}
+  details[open] summary::before{content:"▾ "}
+  .blk{margin-top:8px;font-size:.9rem;white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .blk .t{color:var(--muted);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
+
   /* login */
   .login{max-width:380px;margin:12vh auto 0}
   .login .card{padding:26px 22px}
@@ -120,6 +140,7 @@
     <button data-tab="home" class="active">Home</button>
     <button data-tab="directory">Directory</button>
     <button data-tab="profile">Profile</button>
+    <button data-tab="applicants" class="hidden" id="tabApplicants">Applicants</button>
     <button data-tab="members" class="hidden" id="tabMembers">Members</button>
   </nav>
   <main id="main"></main>
@@ -164,7 +185,75 @@
     if(tab==='home') return renderHome();
     if(tab==='directory') return renderDirectory();
     if(tab==='profile') return renderProfile();
+    if(tab==='applicants') return renderApplicants();
     if(tab==='members') return renderMembers();
+  }
+
+  /* ---- applicants (reviewers: super admin + granted can_review) ---- */
+  var apStatus='pending';
+  function welcomeMailtoApp(m){
+    var first=(m.full_name||'').trim().split(/\s+/)[0]||'there';
+    var link=location.origin+'/activate'+(m.activation_token?('?token='+encodeURIComponent(m.activation_token)):'');
+    var subject='You are in. Welcome to GEN FORWARD 🧡';
+    var bodyTxt='Hi '+first+',\n\nYou are in. Welcome to GEN FORWARD.\n\n'
+      +'Activate your member account with your personal link:\n'+link+'\n\n'
+      +'Inside you can meet other members and find collaborators, get first access to our events, '
+      +'opportunities and partner openings, and share what you are building and what you need.\n\n'
+      +'See you inside.\nGEN FORWARD. Connect. Grow. Shape tomorrow.';
+    return 'mailto:'+encodeURIComponent(m.email||'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(bodyTxt);
+  }
+  async function renderApplicants(){
+    main.appendChild(el('h2','h','Applicants'));
+    var filt=el('nav','tabs'); filt.style.position='static'; filt.style.border='none'; filt.style.margin='0 0 10px';
+    ['pending','approved','rejected','all'].forEach(function(s){
+      var b=el('button',null, s.charAt(0).toUpperCase()+s.slice(1)); if(s===apStatus)b.className='active';
+      b.addEventListener('click',function(){ apStatus=s; renderApplicants(); }); filt.appendChild(b);
+    });
+    main.appendChild(filt);
+    var wrap=el('div'); main.appendChild(wrap); wrap.appendChild(el('div','empty','Loading…'));
+    var r=await api('/api/app/applicants?status='+apStatus);
+    if(r.status===403){ wrap.innerHTML=''; wrap.appendChild(el('div','empty','You do not have review access.')); return; }
+    var j=await r.json().catch(function(){return{};});
+    wrap.innerHTML='';
+    if(!j.ok){ wrap.appendChild(el('div','empty','Could not load.')); return; }
+    if(!j.members.length){ wrap.appendChild(el('div','empty','Nothing here.')); return; }
+    j.members.forEach(function(m){ wrap.appendChild(applicantCard(m)); });
+  }
+  function applicantCard(m){
+    var c=el('div','card');
+    var head=el('div','ahead');
+    head.appendChild(el('h3',null,m.full_name));
+    head.appendChild(el('span','badge st-'+m.status, m.status));
+    c.appendChild(head);
+    var meta=el('div','meta');
+    meta.textContent=[m.age_range,m.gender,m.location,m.occupation].filter(Boolean).join(' · ');
+    c.appendChild(meta);
+    var meta2=el('div','meta');
+    if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var a=el('a',null,m.social_link); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; meta2.appendChild(document.createTextNode('Social: ')); meta2.appendChild(a); meta2.appendChild(document.createElement('br')); }
+    meta2.appendChild(document.createTextNode((m.phone||'')+'  ·  '+(m.email||'')));
+    c.appendChild(meta2);
+    var det=el('details'); det.appendChild(el('summary',null,'Reason & skills'));
+    var b1=el('div','blk'); b1.appendChild(el('div','t','Why they want to join')); b1.appendChild(document.createTextNode(m.reason||'—')); det.appendChild(b1);
+    var b2=el('div','blk'); b2.appendChild(el('div','t','Skills / contribution')); b2.appendChild(document.createTextNode(m.skills||'—')); det.appendChild(b2);
+    c.appendChild(det);
+    var acts=el('div','acts'); acts.style.marginTop='12px';
+    if(m.status==='pending'){
+      acts.appendChild(actBtn('Approve to General','b-approve',function(){ applicantAct(m.id,'approve'); }));
+      acts.appendChild(actBtn('Reject','b-reject',function(){ applicantAct(m.id,'reject'); }));
+    } else if(m.status==='approved'){
+      var w=el('a','b-welcome','✉ Send welcome'); w.href=welcomeMailtoApp(m); acts.appendChild(w);
+      acts.appendChild(actBtn('Move to pending','b-ghost',function(){ applicantAct(m.id,'reset'); }));
+    } else {
+      acts.appendChild(actBtn('Reconsider','b-ghost',function(){ applicantAct(m.id,'reset'); }));
+    }
+    c.appendChild(acts);
+    return c;
+  }
+  function actBtn(label,cls,fn){ var b=el('button',cls,label); b.addEventListener('click',fn); return b; }
+  async function applicantAct(id,action){
+    var r=await api('/api/app/applicants/update',{method:'POST',body:JSON.stringify({id:id,action:action})});
+    if(r.status===401){ show('login'); return; }
+    renderApplicants();
   }
 
   /* ---- home / announcements ---- */
@@ -302,11 +391,14 @@
     if(!j.ok){ wrap.appendChild(el('div','empty', j.error||'Could not load.')); return; }
     var canRole = (j.me_role==='superadmin');
     var hint=el('div','meta'); hint.style.marginBottom='8px';
-    hint.textContent = canRole ? 'As a super admin you can promote members to Admin or set them back. Super admins are fixed by the founders.' : 'Admins can see the member list. Only super admins can change roles.';
+    hint.textContent = canRole ? 'As a super admin you can promote members to Admin and grant "Can review" (membership review) to the Community & Membership team. Super admins are fixed by the founders.' : 'Admins can see the member list. Only super admins can change roles or grant review access.';
     wrap.appendChild(hint);
     j.members.forEach(function(m){
       var row=el('div','mrow');
-      var nm=el('div','nm'); nm.appendChild(document.createTextNode(m.full_name||'')); nm.appendChild(roleBadge(m.role)); row.appendChild(nm);
+      var nm=el('div','nm'); nm.appendChild(document.createTextNode(m.full_name||''));
+      var rb=roleBadge(m.role); nm.appendChild(rb);
+      var rvBadge=el('span','badge admin','Reviewer'); rvBadge.style.marginLeft='4px'; rvBadge.style.display=m.can_review?'inline-block':'none'; nm.appendChild(rvBadge);
+      row.appendChild(nm);
       if(canRole && m.role!=='superadmin'){
         var sel=el('select'); ['member','admin'].forEach(function(opt){ var o=el('option',null, opt==='admin'?'Admin':'Member'); o.value=opt; if(m.role===opt)o.selected=true; sel.appendChild(o); });
         sel.addEventListener('change', async function(){
@@ -314,10 +406,21 @@
           var rr=await api('/api/app/role',{method:'POST',body:JSON.stringify({member_id:m.id,role:sel.value})});
           var jj=await rr.json().catch(function(){return{};});
           sel.disabled=false;
-          if(jj.ok){ m.role=sel.value; nm.replaceChild(roleBadge(m.role), nm.lastChild); }
+          if(jj.ok){ m.role=sel.value; var nrb=roleBadge(m.role); nm.replaceChild(nrb, rb); rb=nrb; }
           else { alert(jj.error||'Could not change role.'); sel.value=m.role; }
         });
         row.appendChild(sel);
+        var rl=el('label'); rl.style.display='flex'; rl.style.alignItems='center'; rl.style.gap='5px'; rl.style.margin='0'; rl.style.fontWeight='500'; rl.style.fontSize='.8rem';
+        var ck=el('input'); ck.type='checkbox'; ck.style.width='16px'; ck.style.height='16px'; ck.style.margin='0'; if(m.can_review)ck.checked=true;
+        ck.addEventListener('change', async function(){
+          ck.disabled=true;
+          var rr=await api('/api/app/review-access',{method:'POST',body:JSON.stringify({member_id:m.id,can_review:ck.checked?1:0})});
+          var jj=await rr.json().catch(function(){return{};});
+          ck.disabled=false;
+          if(jj.ok){ m.can_review=ck.checked; rvBadge.style.display=ck.checked?'inline-block':'none'; } else { alert(jj.error||'Could not update.'); ck.checked=m.can_review; }
+        });
+        rl.appendChild(ck); rl.appendChild(document.createTextNode('Can review'));
+        row.appendChild(rl);
       }
       wrap.appendChild(row);
     });
@@ -331,6 +434,7 @@
     document.getElementById('meName').textContent=me.full_name;
     var rl=document.getElementById('meRole'); rl.textContent=me.role==='superadmin'?'Super Admin':me.role==='admin'?'Admin':'Member'; rl.className='rl '+me.role;
     document.getElementById('tabMembers').classList.toggle('hidden', !isStaff());
+    document.getElementById('tabApplicants').classList.toggle('hidden', !me.is_reviewer);
     show('app'); tab='home';
     [].forEach.call(document.getElementById('tabs').children,function(t){ t.classList.toggle('active', t.dataset.tab==='home'); });
     render();

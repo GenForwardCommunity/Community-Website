@@ -63,7 +63,7 @@ async function ensureSchema(env) {
       "reason TEXT, skills TEXT, consent INTEGER, " +
       "status TEXT DEFAULT 'pending', tier TEXT, reviewed_at TEXT, " +
       "activation_token TEXT, activated_at TEXT, password_hash TEXT, password_salt TEXT, " +
-      "role TEXT DEFAULT 'member', show_in_directory INTEGER DEFAULT 1, bio TEXT)"
+      "role TEXT DEFAULT 'member', show_in_directory INTEGER DEFAULT 1, bio TEXT, can_review INTEGER DEFAULT 0)"
   ).run();
   const alters = [
     "ALTER TABLE members ADD COLUMN social_link TEXT",
@@ -77,6 +77,7 @@ async function ensureSchema(env) {
     "ALTER TABLE members ADD COLUMN role TEXT DEFAULT 'member'",
     "ALTER TABLE members ADD COLUMN show_in_directory INTEGER DEFAULT 1",
     "ALTER TABLE members ADD COLUMN bio TEXT",
+    "ALTER TABLE members ADD COLUMN can_review INTEGER DEFAULT 0",
   ];
   for (const a of alters) { try { await env.DB.prepare(a).run(); } catch (_) {} }
   await env.DB.prepare(
@@ -260,11 +261,13 @@ async function currentMember(request, env) {
 }
 
 function publicMember(m) {
+  const role = m.effective_role || m.role || "member";
   return {
-    id: m.id, full_name: m.full_name, email: m.email, role: m.effective_role || m.role || "member",
+    id: m.id, full_name: m.full_name, email: m.email, role: role,
     tier: m.tier, occupation: m.occupation, location: m.location, skills: m.skills,
     social_link: m.social_link, bio: m.bio || "", age_range: m.age_range,
     show_in_directory: !!m.show_in_directory,
+    can_review: !!m.can_review, is_reviewer: role === "superadmin" || !!m.can_review,
   };
 }
 
@@ -405,9 +408,63 @@ async function appReact(request, env) {
 async function appMembersAdmin(request, env) {
   const me = await currentMember(request, env);
   if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
-  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation FROM members WHERE activated_at IS NOT NULL ORDER BY full_name").all()).results || [];
-  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation }));
+  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation, can_review FROM members WHERE activated_at IS NOT NULL ORDER BY full_name").all()).results || [];
+  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation, can_review: !!r.can_review }));
   return json({ ok: true, members, me_role: me.effective_role });
+}
+
+// Grant/revoke "can review applicants" (super admin only).
+async function appReviewAccess(request, env) {
+  const me = await currentMember(request, env);
+  if (!me || me.effective_role !== "superadmin") return json({ ok: false, error: "Only super admins can grant review access." }, 403);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const id = parseInt(body.member_id, 10);
+  if (!id) return json({ ok: false, error: "Bad request." }, 400);
+  await env.DB.prepare("UPDATE members SET can_review=? WHERE id=?").bind(body.can_review ? 1 : 0, id).run();
+  return json({ ok: true });
+}
+
+function canReview(me) { return me && (me.effective_role === "superadmin" || !!me.can_review); }
+
+// Applicant review inside the app (reviewers = super admins + members granted can_review).
+async function appApplicants(request, env) {
+  const me = await currentMember(request, env);
+  if (!canReview(me)) return json({ ok: false, error: "forbidden" }, 403);
+  const url = new URL(request.url);
+  const valid = ["pending", "approved", "rejected", "all"];
+  const want = valid.includes(url.searchParams.get("status")) ? url.searchParams.get("status") : "pending";
+  const rows = want === "all"
+    ? (await env.DB.prepare("SELECT * FROM members ORDER BY created_at DESC").all()).results
+    : (await env.DB.prepare("SELECT * FROM members WHERE status = ? ORDER BY created_at DESC").bind(want).all()).results;
+  const c = (await env.DB.prepare(
+    "SELECT SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END) AS rejected, COUNT(*) AS all_count FROM members"
+  ).all()).results[0] || {};
+  const members = (rows || []).map((r) => ({
+    id: r.id, created_at: r.created_at, full_name: r.full_name, age_range: r.age_range, gender: r.gender,
+    location: r.location, phone: r.phone, email: r.email, occupation: r.occupation, social_link: r.social_link,
+    reason: r.reason, skills: r.skills, status: r.status, tier: r.tier, activation_token: r.activation_token,
+    activated_at: r.activated_at,
+  }));
+  return json({ ok: true, members, counts: { pending: c.pending || 0, approved: c.approved || 0, rejected: c.rejected || 0, all: c.all_count || 0 } });
+}
+
+async function appApplicantUpdate(request, env) {
+  const me = await currentMember(request, env);
+  if (!canReview(me)) return json({ ok: false, error: "forbidden" }, 403);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const id = parseInt(body.id, 10);
+  const action = body.action;
+  if (!id || !["approve", "reject", "reset"].includes(action)) return json({ ok: false, error: "Bad request." }, 400);
+  if (action === "approve") {
+    const row = (await env.DB.prepare("SELECT activated_at, activation_token FROM members WHERE id=?").bind(id).all()).results[0];
+    const token = row && row.activated_at ? (row.activation_token || null) : crypto.randomUUID();
+    await env.DB.prepare("UPDATE members SET status='approved', tier='General', reviewed_at=?, activation_token=? WHERE id=?").bind(new Date().toISOString(), token, id).run();
+  } else {
+    const status = action === "reject" ? "rejected" : "pending";
+    const reviewedAt = action === "reset" ? null : new Date().toISOString();
+    await env.DB.prepare("UPDATE members SET status=?, reviewed_at=? WHERE id=?").bind(status, reviewedAt, id).run();
+  }
+  return json({ ok: true });
 }
 
 async function appSetRole(request, env) {
@@ -457,13 +514,19 @@ export default {
     if (p === "/api/app/react" && method === "POST") return appReact(request, env);
     if (p === "/api/app/members-admin" && method === "GET") return appMembersAdmin(request, env);
     if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
+    if (p === "/api/app/review-access" && method === "POST") return appReviewAccess(request, env);
+    if (p === "/api/app/applicants" && method === "GET") return appApplicants(request, env);
+    if (p === "/api/app/applicants/update" && method === "POST") return appApplicantUpdate(request, env);
 
-    // app.genforward.net serves the members app from /app/*
+    // app.genforward.net serves the members app from /app/*.
+    // Redirect non-API, non-/app paths to the /app-prefixed path, then serve
+    // straight from assets (passing the original request so it resolves against
+    // Cloudflare's trailing-slash handling instead of double-prefixing).
     if (url.hostname.startsWith("app.") && !p.startsWith("/api/")) {
-      const target = p === "/" ? "/app/" : "/app" + p;
-      const rurl = new URL(url);
-      rurl.pathname = target;
-      return env.ASSETS.fetch(new Request(rurl.toString(), request));
+      if (p === "/app" || p.startsWith("/app/")) return env.ASSETS.fetch(request);
+      const to = new URL(url);
+      to.pathname = p === "/" ? "/app/" : "/app" + p;
+      return Response.redirect(to.toString(), 302);
     }
 
     return env.ASSETS.fetch(request);
