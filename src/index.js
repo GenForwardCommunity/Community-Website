@@ -483,14 +483,19 @@ async function appDirectory(request, env) {
   const me = await currentMember(request, env);
   if (!me) return json({ ok: false, error: "unauthorized" }, 401);
   const rows = (await env.DB.prepare(
-    "SELECT id, full_name, email, role, occupation, location, skills, social_link, bio, tag, avatar_url, quote, rank, rank_weight FROM members WHERE show_in_directory=1 AND activated_at IS NOT NULL AND status='approved' ORDER BY rank_weight DESC, full_name ASC"
+    "SELECT id, full_name, email, role, occupation, location, skills, social_link, bio, tag, avatar_url, quote FROM members WHERE activated_at IS NOT NULL AND status='approved'"
   ).all()).results || [];
+  const rank = { superadmin: 0, admin: 1, member: 2 };
   const members = rows.map((r) => ({
-    full_name: r.full_name, role: effectiveRole(r, env), occupation: r.occupation,
+    id: r.id, full_name: r.full_name, role: effectiveRole(r, env), occupation: r.occupation,
     location: r.location, skills: r.skills, social_link: r.social_link, bio: r.bio || "", tag: r.tag || "",
     avatar_url: r.avatar_url || "", quote: r.quote || "",
-    rank: r.rank || "Community Member", rank_weight: r.rank_weight || 0,
   }));
+  // Order: super admins, then admins, then members; alphabetical within each.
+  members.sort((a, b) => {
+    const d = (rank[a.role] ?? 3) - (rank[b.role] ?? 3);
+    return d !== 0 ? d : (a.full_name || "").localeCompare(b.full_name || "");
+  });
   return json({ ok: true, members });
 }
 
@@ -737,26 +742,17 @@ async function appReportPost(request, env) {
   return json({ ok: true });
 }
 
+// Manage is a super-admin console for ADMIN accounts only: lists admins +
+// super admins (not the full membership). Members are promoted from People.
 async function appMembersAdmin(request, env) {
   const me = await currentMember(request, env);
-  if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
-  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation, can_review, tag, avatar_url, rank, rank_weight FROM members WHERE activated_at IS NOT NULL AND status='approved' ORDER BY rank_weight DESC, full_name ASC").all()).results || [];
-  const members = rows.map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation, can_review: !!r.can_review, tag: r.tag || "", avatar_url: r.avatar_url || "", rank: r.rank || "", rank_weight: r.rank_weight || 0 }));
+  if (!me || me.effective_role !== "superadmin") return json({ ok: false, error: "forbidden" }, 403);
+  const rows = (await env.DB.prepare("SELECT id, full_name, email, role, occupation, can_review, tag, avatar_url FROM members WHERE activated_at IS NOT NULL AND status='approved' ORDER BY full_name ASC").all()).results || [];
+  const members = rows
+    .map((r) => ({ id: r.id, full_name: r.full_name, email: r.email, role: effectiveRole(r, env), occupation: r.occupation, can_review: !!r.can_review, tag: r.tag || "", avatar_url: r.avatar_url || "" }))
+    .filter((m) => m.role === "admin" || m.role === "superadmin")
+    .sort((a, b) => (a.role === "superadmin" ? 0 : 1) - (b.role === "superadmin" ? 0 : 1) || a.full_name.localeCompare(b.full_name));
   return json({ ok: true, members, me_role: me.effective_role });
-}
-
-// Set a member's community rank + ordering weight (super admin only).
-async function appSetRank(request, env) {
-  const me = await currentMember(request, env);
-  if (!me || me.effective_role !== "superadmin") return json({ ok: false, error: "Only super admins can set ranks." }, 403);
-  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
-  const id = parseInt(body.member_id, 10);
-  if (!id) return json({ ok: false, error: "Bad request." }, 400);
-  const rank = String(body.rank || "").slice(0, 40);
-  let weight = parseInt(body.rank_weight, 10); if (isNaN(weight)) weight = 0;
-  weight = Math.max(0, Math.min(9999, weight));
-  await env.DB.prepare("UPDATE members SET rank=?, rank_weight=? WHERE id=?").bind(rank, weight, id).run();
-  return json({ ok: true });
 }
 
 // Grant/revoke "can review applicants" (super admin only).
@@ -838,7 +834,12 @@ async function appSetRole(request, env) {
   if (superEmails(env).includes(String(target.email).toLowerCase())) {
     return json({ ok: false, error: "Super admins are set by the founders and cannot be changed here." }, 403);
   }
-  await env.DB.prepare("UPDATE members SET role=? WHERE id=?").bind(role, id).run();
+  // Demoting an admin to member also drops any review access (reviewers are admins).
+  if (role === "member") {
+    await env.DB.prepare("UPDATE members SET role=?, can_review=0 WHERE id=?").bind(role, id).run();
+  } else {
+    await env.DB.prepare("UPDATE members SET role=? WHERE id=?").bind(role, id).run();
+  }
   return json({ ok: true });
 }
 
@@ -887,7 +888,6 @@ export default {
     if (p === "/api/app/members-admin" && method === "GET") return appMembersAdmin(request, env);
     if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
     if (p === "/api/app/review-access" && method === "POST") return appReviewAccess(request, env);
-    if (p === "/api/app/rank" && method === "POST") return appSetRank(request, env);
     if (p === "/api/app/applicants" && method === "GET") return appApplicants(request, env);
     if (p === "/api/app/applicants/update" && method === "POST") return appApplicantUpdate(request, env);
     if (p === "/api/app/welcome-preview" && method === "GET") return appWelcomePreview(request, env);
