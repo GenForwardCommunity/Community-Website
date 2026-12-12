@@ -883,15 +883,9 @@
     return c;
   }
 
-  /* ---- community chat (live, auto-reconnecting) ---- */
-  var chatWS=null, chatMsgs=null, chatStop=false, chatTimer=null, chatWatch=null;
-  function closeChat(){
-    chatStop=true;
-    if(chatTimer){ clearTimeout(chatTimer); chatTimer=null; }
-    if(chatWatch){ clearTimeout(chatWatch); chatWatch=null; }
-    if(chatWS){ try{ chatWS.onopen=chatWS.onmessage=chatWS.onclose=chatWS.onerror=null; chatWS.close(); }catch(_){} chatWS=null; }
-    chatMsgs=null;
-  }
+  /* ---- community chat (D1-backed, polled; simple + reliable) ---- */
+  var chatPoll=null, chatMsgs=null, chatLastId=0, chatBusy=false;
+  function closeChat(){ if(chatPoll){ clearInterval(chatPoll); chatPoll=null; } chatMsgs=null; chatLastId=0; chatBusy=false; }
   function scrollChat(){ if(chatMsgs) chatMsgs.scrollTop=chatMsgs.scrollHeight; }
   function chatBubble(mm){
     var mine = me && String(mm.mid)===String(me.id);
@@ -906,43 +900,47 @@
   async function renderChat(){
     main.appendChild(el('h2','h','Community chat'));
     var card=el('div','card chatcard');
-    var msgs=el('div','chatmsgs'); card.appendChild(msgs); chatMsgs=msgs;
+    var msgs=el('div','chatmsgs'); card.appendChild(msgs); chatMsgs=msgs; chatLastId=0;
     var bar=el('div','chatbar');
     var inp=el('textarea','chatin'); inp.rows=1; inp.placeholder='Message the community…';
     var send=el('button','btn','Send');
     bar.appendChild(inp); bar.appendChild(send); card.appendChild(bar); main.appendChild(card);
     msgs.appendChild(el('div','empty','Loading messages…'));
-    var r=await api('/api/app/chat/history');
+
+    function append(list){
+      if(!list || !list.length) return;
+      var e=msgs.querySelector('.empty'); if(e) e.remove();
+      var nearBottom = msgs.scrollTop + msgs.clientHeight > msgs.scrollHeight - 70;
+      list.forEach(function(mm){ if(!mm.id || mm.id<=chatLastId) return; msgs.appendChild(chatBubble(mm)); chatLastId=mm.id; });
+      if(nearBottom) scrollChat();
+    }
+
+    var r=await api('/api/app/chat/messages');
     if(r.status===401){ closeChat(); show('login'); return; }
-    if(tab!=='chat') return; // user navigated away while loading
+    if(tab!=='chat' || chatMsgs!==msgs) return; // navigated away while loading
     var j=await r.json().catch(function(){return{};});
     msgs.innerHTML='';
     if(!j.ok){ msgs.appendChild(el('div','empty', j.error||'Chat is unavailable right now.')); return; }
-    function renderList(list){ msgs.innerHTML=''; if(!list.length){ msgs.appendChild(el('div','empty','No messages yet. Say hello 👋')); } list.forEach(function(mm){ msgs.appendChild(chatBubble(mm)); }); scrollChat(); }
-    renderList(j.messages||[]);
+    if(!(j.messages||[]).length){ msgs.appendChild(el('div','empty','No messages yet. Say hello 👋')); }
+    (j.messages||[]).forEach(function(mm){ msgs.appendChild(chatBubble(mm)); if(mm.id>chatLastId) chatLastId=mm.id; });
+    scrollChat();
 
-    var statusEl=el('div','chatstatus'); bar.parentNode.insertBefore(statusEl, bar);
-    function setStatus(txt,cls){ statusEl.textContent=txt; statusEl.className='chatstatus'+(cls?(' '+cls):''); }
-    var attempt=0;
-    async function refreshHistory(){ try{ var rr=await api('/api/app/chat/history'); var jj=await rr.json().catch(function(){return{};}); if(jj.ok && chatMsgs===msgs) renderList(jj.messages||[]); }catch(_){} }
-    function scheduleReconnect(){ if(chatStop) return; attempt++; setStatus('Reconnecting…','off'); var delay=Math.min(800*Math.pow(1.6, Math.min(attempt,6)), 15000); if(chatTimer) clearTimeout(chatTimer); chatTimer=setTimeout(connect, delay); }
-    function connect(){
-      if(chatStop) return;
-      setStatus(attempt? 'Reconnecting…' : 'Connecting…', '');
-      var sock; var proto = location.protocol==='https:' ? 'wss:' : 'ws:';
-      try{ sock = new WebSocket(proto+'//'+location.host+'/api/app/chat/ws'); }
-      catch(_){ scheduleReconnect(); return; }
-      chatWS = sock;
-      if(chatWatch) clearTimeout(chatWatch);
-      chatWatch = setTimeout(function(){ if(sock.readyState!==1){ try{ sock.close(); }catch(_){} } }, 9000); // watchdog: a hung handshake triggers onclose -> reconnect
-      sock.onopen = function(){ if(chatWatch){ clearTimeout(chatWatch); chatWatch=null; } var was=attempt; attempt=0; setStatus('Live','live'); if(was>0) refreshHistory(); };
-      sock.onmessage = function(ev){ try{ var d=JSON.parse(ev.data); if(d.type==='msg'){ var e=msgs.querySelector('.empty'); if(e) e.remove(); msgs.appendChild(chatBubble(d.msg)); scrollChat(); } }catch(_){} };
-      sock.onclose = function(){ if(chatWS===sock) chatWS=null; if(!chatStop) scheduleReconnect(); };
-      sock.onerror = function(){ try{ sock.close(); }catch(_){} };
+    function poll(){
+      if(document.hidden || chatBusy || chatMsgs!==msgs) return; chatBusy=true;
+      api('/api/app/chat/messages?after='+chatLastId).then(function(r){ return r.json().catch(function(){return{};}); })
+        .then(function(jj){ chatBusy=false; if(chatMsgs===msgs && jj.ok) append(jj.messages); })
+        .catch(function(){ chatBusy=false; });
     }
-    chatStop=false;
-    connect();
-    function doSend(){ var t=inp.value.trim(); if(!t) return; if(!chatWS||chatWS.readyState!==1){ setStatus('Reconnecting…','off'); return; } chatWS.send(JSON.stringify({text:t})); inp.value=''; inp.style.height='auto'; }
+    if(chatPoll) clearInterval(chatPoll);
+    chatPoll=setInterval(poll, 3000);
+
+    function doSend(){
+      var t=inp.value.trim(); if(!t) return;
+      send.disabled=true; var prev=inp.value;
+      api('/api/app/chat/send',{method:'POST',body:JSON.stringify({text:t})}).then(function(r){ return r.json().catch(function(){return{};}); })
+        .then(function(jj){ send.disabled=false; if(jj.ok){ inp.value=''; inp.style.height='auto'; if(jj.message) append([jj.message]); } else { inp.value=prev; } })
+        .catch(function(){ send.disabled=false; });
+    }
     send.addEventListener('click', doSend);
     inp.addEventListener('input', function(){ inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,120)+'px'; });
     inp.addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); doSend(); } });
