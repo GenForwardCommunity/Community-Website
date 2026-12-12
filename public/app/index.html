@@ -33,13 +33,22 @@
   .word{font-family:var(--disp);font-weight:900;letter-spacing:.04em;font-size:1.12rem}
   .word i{color:var(--orange);font-style:normal}
   .spacer{flex:1}
-  .me{display:flex;align-items:center;gap:10px}
-  .me .meinfo{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;max-width:46vw}
-  .me .nm{font-weight:700;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
-  .me .tagline{font-size:.66rem;font-weight:700;letter-spacing:.04em;color:var(--lime);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
-  #logoutBtn{background:rgba(248,245,239,.12);border:1px solid rgba(248,245,239,.28);color:var(--cream);
-    border-radius:999px;padding:8px 14px;font:inherit;font-size:.78rem;font-weight:600;cursor:pointer}
-  #logoutBtn:hover{background:rgba(248,245,239,.2)}
+  .me{display:flex;align-items:center;gap:9px;cursor:pointer;padding:5px 7px 5px 10px;border-radius:999px;
+    border:1px solid rgba(248,245,239,.22);background:rgba(248,245,239,.08);transition:.14s}
+  .me:hover{background:rgba(248,245,239,.16)}
+  .me .meinfo{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;max-width:42vw}
+  .me .nm{font-weight:700;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw}
+  .me .tagline{font-size:.66rem;font-weight:700;letter-spacing:.04em;color:var(--lime);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw}
+  .me .mecaret{color:var(--cream);font-size:.8rem;opacity:.8;transition:.16s}
+  .me[aria-expanded="true"] .mecaret{transform:rotate(180deg)}
+  .memenu{position:absolute;top:calc(100% - 6px);right:max(16px,env(safe-area-inset-right,0));z-index:40;
+    background:#fff;border-radius:14px;box-shadow:0 16px 40px rgba(11,31,58,.28);border:1px solid var(--line);
+    padding:7px;min-width:180px;display:flex;flex-direction:column;gap:2px}
+  .memenu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;
+    font-family:var(--disp);font-weight:700;font-size:.92rem;color:var(--ink);padding:11px 14px;border-radius:10px;cursor:pointer}
+  .memenu button:hover{background:var(--soft);color:var(--purple-d)}
+  .memenu button[data-act="logout"]{color:#c0392b}
+  .memenu button[data-act="logout"]:hover{background:rgba(192,57,43,.08);color:#c0392b}
 
   /* avatar */
   .av{flex:0 0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -106,13 +115,14 @@
   textarea{min-height:110px;resize:vertical}
 
   /* buttons */
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--orange);color:var(--navy);
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;background:var(--lime);color:var(--navy);
     font-family:var(--disp);font-weight:800;font-size:1rem;border:none;border-radius:13px;padding:13px 22px;min-height:48px;
-    cursor:pointer;transition:.14s;box-shadow:0 6px 16px rgba(255,107,37,.26)}
-  .btn:hover{background:var(--orange-d);transform:translateY(-1px)}
+    cursor:pointer;transition:.16s;box-shadow:0 6px 18px rgba(132,190,54,.42)}
+  .btn:hover{background:#d4f783;transform:translateY(-1px);box-shadow:0 9px 22px rgba(132,190,54,.5)}
   .btn:active{transform:none}
+  .btn svg{width:18px;height:18px;flex:0 0 auto}
   .btn.secondary{background:var(--purple);color:#fff;box-shadow:0 6px 16px rgba(96,53,201,.26)}
-  .btn.secondary:hover{background:var(--purple-d)}
+  .btn.secondary:hover{background:var(--purple-d);color:#fff}
   .btn.ghost{background:none;color:var(--muted);border:1.6px solid var(--line);box-shadow:none}
   .btn.ghost:hover{background:var(--soft);color:var(--ink);transform:none}
   .btn:disabled{opacity:.55;cursor:default;transform:none;box-shadow:none}
@@ -132,9 +142,16 @@
   .imgprev img{display:block;width:100%}
   .imgprev .rm{position:absolute;top:8px;right:8px;background:rgba(11,31,58,.78);color:#fff;border:none;border-radius:999px;
     width:32px;height:32px;font-size:1rem;cursor:pointer;line-height:1}
-  .addimg{display:inline-flex;align-items:center;gap:8px;background:var(--soft);border:1.5px dashed rgba(96,53,201,.4);
-    color:var(--purple-d);border-radius:12px;padding:11px 16px;font-family:var(--disp);font-weight:700;font-size:.9rem;cursor:pointer}
-  .addimg:hover{background:rgba(96,53,201,.1)}
+  .addimg{display:inline-flex;align-items:center;gap:9px;background:#fff;border:1.5px solid var(--line);
+    color:var(--ink);border-radius:12px;padding:11px 16px;font-family:var(--disp);font-weight:700;font-size:.9rem;cursor:pointer;transition:.14s}
+  .addimg:hover{border-color:var(--purple);background:var(--soft);color:var(--purple-d)}
+  .addimg svg{width:19px;height:19px;color:var(--purple);flex:0 0 auto}
+  .addimg:disabled{opacity:.55;cursor:default}
+  .feedtrigger{display:flex;align-items:center;gap:12px;cursor:pointer;transition:.14s}
+  .feedtrigger:hover{box-shadow:0 10px 26px rgba(11,31,58,.12);transform:translateY(-1px)}
+  .feedtrigger .ph{flex:1;color:var(--muted);font-size:.96rem;min-width:0}
+  .feedtrigger .go{display:inline-flex;align-items:center;gap:6px;background:var(--lime);color:var(--navy);font-family:var(--disp);font-weight:800;font-size:.84rem;padding:9px 15px;border-radius:999px;flex:0 0 auto}
+  .feedtrigger .go svg{width:16px;height:16px}
 
   /* directory / members */
   .dir .sub{color:var(--muted);font-size:.92rem;margin-top:3px}
@@ -261,10 +278,9 @@
   @media(max-width:600px){
     header{gap:8px;padding:12px 12px}
     .word{display:none}
-    .me{min-width:0}
-    .me .meinfo{max-width:38vw}
-    .me .nm,.me .tagline{max-width:38vw}
-    #logoutBtn{padding:9px 11px;font-size:.72rem}
+    .me{min-width:0;padding:4px 6px 4px 8px}
+    .me .meinfo{max-width:36vw}
+    .me .nm,.me .tagline{max-width:36vw}
     nav.tabs{top:62px}
     .mrow .ctrls{justify-content:flex-start}
   }
@@ -305,18 +321,21 @@
     <img class="mk" src="/genf-logo.webp" alt="GEN FORWARD logo">
     <span class="word">GEN<i>F</i>ORWARD</span>
     <span class="spacer"></span>
-    <div class="me">
+    <div class="me" id="meBtn" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">
       <div class="meinfo"><span class="nm" id="meName"></span><span class="tagline" id="meTag"></span></div>
       <span id="meAv"></span>
+      <span class="mecaret" aria-hidden="true">▾</span>
     </div>
-    <button id="logoutBtn">Log out</button>
+    <div class="memenu hidden" id="meMenu">
+      <button data-act="profile" type="button">My Profile</button>
+      <button data-act="logout" type="button">Log out</button>
+    </div>
   </header>
   <nav class="tabs" id="tabs">
     <button data-tab="home" class="active">Community</button>
     <button data-tab="feed">Feed</button>
     <button data-tab="chat">Chat</button>
     <button data-tab="directory">People</button>
-    <button data-tab="profile">My Profile</button>
     <button data-tab="applicants" class="hidden" id="tabApplicants">Applications</button>
     <button data-tab="members" class="hidden" id="tabMembers">Manage</button>
   </nav>
@@ -343,6 +362,8 @@
   var me=null, tab='home';
   var EMOJIS_FALLBACK=['❤️','👍','🎉','🔥','👏'];
   var AV_COLORS=['#6035C9','#FF6B25','#1e9e57','#0B1F3A','#c0392b','#b4521a','#4a269e','#117a8b'];
+  var IMG_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m21 15-4.5-4.5L5 21"/></svg>';
+  var CAM_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3l2-3h8l2 3h3a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="3.6"/></svg>';
 
   function api(path,opts){ return fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts||{})); }
   function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
@@ -412,7 +433,21 @@
     finally{ btn.disabled=false; btn.textContent='Sign in'; }
   });
 
-  document.getElementById('logoutBtn').addEventListener('click', async function(){ closeChat(); await api('/api/app/logout',{method:'POST'}); me=null; show('login'); });
+  /* ---- identity menu (My Profile + Log out) ---- */
+  var meBtn=document.getElementById('meBtn'), meMenu=document.getElementById('meMenu');
+  function closeMeMenu(){ meMenu.classList.add('hidden'); meBtn.setAttribute('aria-expanded','false'); }
+  function toggleMeMenu(){ var open=meMenu.classList.toggle('hidden'); meBtn.setAttribute('aria-expanded', open?'false':'true'); }
+  meBtn.addEventListener('click', function(e){ e.stopPropagation(); toggleMeMenu(); });
+  meBtn.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); toggleMeMenu(); } });
+  document.addEventListener('click', function(e){ if(!meMenu.classList.contains('hidden') && !meMenu.contains(e.target) && !meBtn.contains(e.target)) closeMeMenu(); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeMeMenu(); });
+  meMenu.addEventListener('click', async function(e){
+    var b=e.target.closest('button'); if(!b) return;
+    closeMeMenu();
+    if(b.dataset.act==='profile'){ openProfile(); }
+    else if(b.dataset.act==='logout'){ closeChat(); await api('/api/app/logout',{method:'POST'}); me=null; show('login'); }
+  });
+  function openProfile(){ closeChat(); tab='profile'; [].forEach.call(document.getElementById('tabs').children,function(t){ t.classList.remove('active'); }); main.innerHTML=''; renderProfile(); window.scrollTo({top:0}); }
 
   /* ---- tabs ---- */
   document.getElementById('tabs').addEventListener('click', function(e){
@@ -560,7 +595,7 @@
     var up=el('div','uploader');
     var prevWrap=el('div');
     var fileIn=el('input'); fileIn.type='file'; fileIn.accept='image/*'; fileIn.style.display='none';
-    var addBtn=el('button','addimg'); addBtn.type='button'; addBtn.textContent='🖼  Add image';
+    var addBtn=el('button','addimg'); addBtn.type='button'; addBtn.innerHTML=IMG_SVG+'<span>Add image</span>';
     var upMsg=el('div','fieldnote');
     function renderPrev(){
       prevWrap.innerHTML='';
@@ -653,7 +688,7 @@
     var imageUrl='';
     var wrap=el('div','uploader'); var prevWrap=el('div');
     var fileIn=el('input'); fileIn.type='file'; fileIn.accept='image/*'; fileIn.style.display='none';
-    var addBtn=el('button','addimg'); addBtn.type='button'; addBtn.textContent='🖼  Add image';
+    var addBtn=el('button','addimg'); addBtn.type='button'; addBtn.innerHTML=IMG_SVG+'<span>Add image</span>';
     var upMsg=el('div','fieldnote');
     function paint(){ prevWrap.innerHTML='';
       if(imageUrl){ var box=el('div','imgprev'); var im=el('img'); im.src=imageUrl; box.appendChild(im);
@@ -671,7 +706,13 @@
     return wrap;
   }
 
-  function postComposer(){
+  function feedTrigger(onOpen){
+    var t=el('div','card feedtrigger'); t.appendChild(avatar(me.full_name,me.avatar_url,40));
+    t.appendChild(el('div','ph','Share a win, a question or something you are building…'));
+    var g=el('span','go'); g.innerHTML=IMG_SVG; g.appendChild(document.createTextNode(' Post')); t.appendChild(g);
+    t.addEventListener('click', onOpen); return t;
+  }
+  function postComposer(onCancel){
     var c=el('div','card composer');
     var by=el('div','byline'); by.appendChild(avatar(me.full_name,me.avatar_url,40));
     var who=el('div','who'); who.appendChild(el('div','n', me.full_name)); who.appendChild(el('div','when','Share with the community')); by.appendChild(who); c.appendChild(by);
@@ -679,7 +720,10 @@
     var imageUrl='';
     c.appendChild(imageUploader(function(u){ imageUrl=u; }));
     var m=el('div','msg err');
-    var go=el('button','btn','Post to feed'); c.appendChild(go); c.appendChild(m);
+    var acts=el('div','btnrow');
+    var go=el('button','btn','Post to feed'); acts.appendChild(go);
+    if(onCancel){ var cancel=el('button','btn ghost','Cancel'); cancel.addEventListener('click', onCancel); acts.appendChild(cancel); }
+    c.appendChild(acts); c.appendChild(m);
     go.addEventListener('click', async function(){
       m.textContent='';
       if(!bodyI.value.trim() && !imageUrl){ m.textContent='Write something or add an image.'; return; }
@@ -694,7 +738,11 @@
   async function renderFeed(){
     main.innerHTML='';
     main.appendChild(el('h2','h','Feed'));
-    main.appendChild(postComposer());
+    var slot=el('div'); main.appendChild(slot);
+    var showTrigger, showComposer;
+    showTrigger=function(){ slot.innerHTML=''; slot.appendChild(feedTrigger(function(){ showComposer(); })); };
+    showComposer=function(){ slot.innerHTML=''; var comp=postComposer(showTrigger); slot.appendChild(comp); var ta=comp.querySelector('textarea'); if(ta){ comp.scrollIntoView({behavior:'smooth',block:'nearest'}); ta.focus(); } };
+    showTrigger();
     var toggle=el('div','filters');
     var opts=[['top','Top'],['latest','Latest']]; if(isStaff()) opts.push(['reported','Reported']);
     opts.forEach(function(o){ var b=el('button',null,o[1]); if(o[0]===feedSort)b.className='active'; b.addEventListener('click',function(){ feedSort=o[0]; renderFeed(); }); toggle.appendChild(b); });
@@ -835,9 +883,15 @@
     return c;
   }
 
-  /* ---- community chat (live) ---- */
-  var chatWS=null, chatMsgs=null;
-  function closeChat(){ if(chatWS){ try{ chatWS.onmessage=null; chatWS.onclose=null; chatWS.close(); }catch(_){} chatWS=null; } chatMsgs=null; }
+  /* ---- community chat (live, auto-reconnecting) ---- */
+  var chatWS=null, chatMsgs=null, chatStop=false, chatTimer=null, chatWatch=null;
+  function closeChat(){
+    chatStop=true;
+    if(chatTimer){ clearTimeout(chatTimer); chatTimer=null; }
+    if(chatWatch){ clearTimeout(chatWatch); chatWatch=null; }
+    if(chatWS){ try{ chatWS.onopen=chatWS.onmessage=chatWS.onclose=chatWS.onerror=null; chatWS.close(); }catch(_){} chatWS=null; }
+    chatMsgs=null;
+  }
   function scrollChat(){ if(chatMsgs) chatMsgs.scrollTop=chatMsgs.scrollHeight; }
   function chatBubble(mm){
     var mine = me && String(mm.mid)===String(me.id);
@@ -864,20 +918,31 @@
     var j=await r.json().catch(function(){return{};});
     msgs.innerHTML='';
     if(!j.ok){ msgs.appendChild(el('div','empty', j.error||'Chat is unavailable right now.')); return; }
-    if(!(j.messages||[]).length){ msgs.appendChild(el('div','empty','No messages yet. Say hello 👋')); }
-    (j.messages||[]).forEach(function(mm){ msgs.appendChild(chatBubble(mm)); });
-    scrollChat();
-    var status=el('div','chatstatus'); status.textContent='Connecting…'; bar.parentNode.insertBefore(status, bar);
-    try{
-      var proto = location.protocol==='https:' ? 'wss:' : 'ws:';
-      var sock = new WebSocket(proto+'//'+location.host+'/api/app/chat/ws');
+    function renderList(list){ msgs.innerHTML=''; if(!list.length){ msgs.appendChild(el('div','empty','No messages yet. Say hello 👋')); } list.forEach(function(mm){ msgs.appendChild(chatBubble(mm)); }); scrollChat(); }
+    renderList(j.messages||[]);
+
+    var statusEl=el('div','chatstatus'); bar.parentNode.insertBefore(statusEl, bar);
+    function setStatus(txt,cls){ statusEl.textContent=txt; statusEl.className='chatstatus'+(cls?(' '+cls):''); }
+    var attempt=0;
+    async function refreshHistory(){ try{ var rr=await api('/api/app/chat/history'); var jj=await rr.json().catch(function(){return{};}); if(jj.ok && chatMsgs===msgs) renderList(jj.messages||[]); }catch(_){} }
+    function scheduleReconnect(){ if(chatStop) return; attempt++; setStatus('Reconnecting…','off'); var delay=Math.min(800*Math.pow(1.6, Math.min(attempt,6)), 15000); if(chatTimer) clearTimeout(chatTimer); chatTimer=setTimeout(connect, delay); }
+    function connect(){
+      if(chatStop) return;
+      setStatus(attempt? 'Reconnecting…' : 'Connecting…', '');
+      var sock; var proto = location.protocol==='https:' ? 'wss:' : 'ws:';
+      try{ sock = new WebSocket(proto+'//'+location.host+'/api/app/chat/ws'); }
+      catch(_){ scheduleReconnect(); return; }
       chatWS = sock;
-      sock.onopen = function(){ status.textContent='Live'; status.className='chatstatus live'; };
+      if(chatWatch) clearTimeout(chatWatch);
+      chatWatch = setTimeout(function(){ if(sock.readyState!==1){ try{ sock.close(); }catch(_){} } }, 9000); // watchdog: a hung handshake triggers onclose -> reconnect
+      sock.onopen = function(){ if(chatWatch){ clearTimeout(chatWatch); chatWatch=null; } var was=attempt; attempt=0; setStatus('Live','live'); if(was>0) refreshHistory(); };
       sock.onmessage = function(ev){ try{ var d=JSON.parse(ev.data); if(d.type==='msg'){ var e=msgs.querySelector('.empty'); if(e) e.remove(); msgs.appendChild(chatBubble(d.msg)); scrollChat(); } }catch(_){} };
-      sock.onclose = function(){ if(chatWS===sock){ status.textContent='Disconnected'; status.className='chatstatus off'; } };
-      sock.onerror = function(){ status.textContent='Connection problem'; status.className='chatstatus off'; };
-    }catch(_){ status.textContent='Could not connect.'; status.className='chatstatus off'; }
-    function doSend(){ var t=inp.value.trim(); if(!t) return; if(!chatWS||chatWS.readyState!==1){ status.textContent='Not connected yet…'; return; } chatWS.send(JSON.stringify({text:t})); inp.value=''; inp.style.height='auto'; }
+      sock.onclose = function(){ if(chatWS===sock) chatWS=null; if(!chatStop) scheduleReconnect(); };
+      sock.onerror = function(){ try{ sock.close(); }catch(_){} };
+    }
+    chatStop=false;
+    connect();
+    function doSend(){ var t=inp.value.trim(); if(!t) return; if(!chatWS||chatWS.readyState!==1){ setStatus('Reconnecting…','off'); return; } chatWS.send(JSON.stringify({text:t})); inp.value=''; inp.style.height='auto'; }
     send.addEventListener('click', doSend);
     inp.addEventListener('input', function(){ inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,120)+'px'; });
     inp.addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); doSend(); } });
@@ -896,11 +961,11 @@
 
     // display photo (everyone)
     var photoFile=el('input'); photoFile.type='file'; photoFile.accept='image/*'; photoFile.style.display='none';
-    var photoBtn=el('button','addimg'); photoBtn.type='button'; photoBtn.textContent = avatarUrl ? '📷  Change photo' : '📷  Add display photo';
+    var photoBtn=el('button','addimg'); photoBtn.type='button'; photoBtn.innerHTML = CAM_SVG+'<span class="lbl">'+(avatarUrl?'Change photo':'Add display photo')+'</span>';
     var photoMsg=el('div','fieldnote');
     var photoRow=el('div','photorow'); photoRow.appendChild(photoBtn);
     if(avatarUrl){ var rmP=el('button','btn ghost','Remove'); rmP.type='button'; rmP.style.minHeight='44px'; rmP.style.padding='10px 14px';
-      rmP.addEventListener('click',function(){ avatarUrl=''; repaintAv(); photoBtn.textContent='📷  Add display photo'; rmP.remove(); }); photoRow.appendChild(rmP); }
+      rmP.addEventListener('click',function(){ avatarUrl=''; repaintAv(); photoBtn.querySelector('.lbl').textContent='Add display photo'; rmP.remove(); }); photoRow.appendChild(rmP); }
     function repaintAv(){ var na=avatar(me.full_name,avatarUrl,64); idv.replaceChild(na, avEl); avEl=na; }
     photoBtn.addEventListener('click',function(){ photoFile.click(); });
     photoFile.addEventListener('change',function(){
@@ -911,7 +976,7 @@
         photoMsg.textContent='Uploading…'; photoBtn.disabled=true;
         fetch('/api/app/upload',{method:'POST',headers:{'Content-Type':blob.type},body:blob}).then(function(r){return r.json().catch(function(){return{};});}).then(function(j){
           photoBtn.disabled=false;
-          if(j.ok){ avatarUrl=j.url; repaintAv(); photoBtn.textContent='📷  Change photo'; photoMsg.textContent=''; }
+          if(j.ok){ avatarUrl=j.url; repaintAv(); photoBtn.querySelector('.lbl').textContent='Change photo'; photoMsg.textContent=''; }
           else { photoMsg.textContent=j.error||'Upload failed.'; }
         }).catch(function(){ photoBtn.disabled=false; photoMsg.textContent='Upload failed.'; });
       });
