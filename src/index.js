@@ -108,6 +108,9 @@ async function ensureSchema(env) {
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS post_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, member_id INTEGER, reason TEXT, created_at TEXT)"
   ).run();
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, member_id INTEGER, name TEXT, photo TEXT, role TEXT, body TEXT)"
+  ).run();
   schemaReady = true;
 }
 
@@ -755,28 +758,40 @@ async function appMembersAdmin(request, env) {
   return json({ ok: true, members, me_role: me.effective_role });
 }
 
-// Community chat: validate the member session, then proxy to the ChatRoom
-// Durable Object (one shared "community" room). Carries identity in headers.
-async function appChat(request, env, kind) {
+// Community chat (one shared room), stored in D1 and polled by clients.
+function chatRowToMsg(r) {
+  return { id: r.id, mid: r.member_id, name: r.name || "Member", photo: r.photo || "", role: r.role || "member", text: r.body || "", ts: r.created_at };
+}
+
+// GET messages. With ?after=<id> returns only newer rows (for polling);
+// otherwise returns the most recent 60 in chronological order.
+async function appChatMessages(request, env) {
   const me = await currentMember(request, env);
-  if (!me) {
-    if (kind === "ws") return new Response("unauthorized", { status: 401 });
-    return json({ ok: false, error: "unauthorized" }, 401);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  const url = new URL(request.url);
+  const after = parseInt(url.searchParams.get("after"), 10);
+  let rows;
+  if (after > 0) {
+    rows = (await env.DB.prepare("SELECT * FROM chat_messages WHERE id > ? ORDER BY id ASC LIMIT 200").bind(after).all()).results || [];
+  } else {
+    rows = (await env.DB.prepare("SELECT * FROM chat_messages ORDER BY id DESC LIMIT 60").all()).results || [];
+    rows = rows.reverse();
   }
-  if (!env.CHAT) {
-    if (kind === "ws") return new Response("chat not configured", { status: 503 });
-    return json({ ok: false, error: "Chat is not set up yet. The ChatRoom Durable Object needs to be enabled in Cloudflare." }, 503);
-  }
-  const headers = new Headers(request.headers);
-  headers.set("x-m-id", String(me.id));
-  headers.set("x-m-name", me.full_name || "Member");
-  headers.set("x-m-photo", me.avatar_url || "");
-  headers.set("x-m-role", me.effective_role || "member");
-  const target = new URL(request.url);
-  target.pathname = kind === "ws" ? "/ws" : "/history";
-  const fwd = new Request(target.toString(), { method: request.method, headers });
-  const stub = env.CHAT.get(env.CHAT.idFromName("community"));
-  return stub.fetch(fwd);
+  return json({ ok: true, messages: rows.map(chatRowToMsg) });
+}
+
+async function appChatSend(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const text = String(body && body.text || "").replace(/\s+$/, "").slice(0, 2000);
+  if (!text.trim()) return json({ ok: false, error: "Empty message." }, 400);
+  const now = new Date().toISOString();
+  const res = await env.DB.prepare(
+    "INSERT INTO chat_messages (created_at, member_id, name, photo, role, body) VALUES (?,?,?,?,?,?)"
+  ).bind(now, me.id, me.full_name || "Member", me.avatar_url || "", me.effective_role || "member", text).run();
+  const id = res.meta && res.meta.last_row_id;
+  return json({ ok: true, message: { id, mid: me.id, name: me.full_name || "Member", photo: me.avatar_url || "", role: me.effective_role || "member", text, ts: now } });
 }
 
 // Grant/revoke "can review applicants" (super admin only).
@@ -912,8 +927,8 @@ export default {
     if (p === "/api/app/members-admin" && method === "GET") return appMembersAdmin(request, env);
     if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
     if (p === "/api/app/review-access" && method === "POST") return appReviewAccess(request, env);
-    if (p === "/api/app/chat/history" && method === "GET") return appChat(request, env, "history");
-    if (p === "/api/app/chat/ws") return appChat(request, env, "ws");
+    if (p === "/api/app/chat/messages" && method === "GET") return appChatMessages(request, env);
+    if (p === "/api/app/chat/send" && method === "POST") return appChatSend(request, env);
     if (p === "/api/app/applicants" && method === "GET") return appApplicants(request, env);
     if (p === "/api/app/applicants/update" && method === "POST") return appApplicantUpdate(request, env);
     if (p === "/api/app/welcome-preview" && method === "GET") return appWelcomePreview(request, env);
