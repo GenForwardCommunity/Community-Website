@@ -93,6 +93,19 @@ async function ensureSchema(env) {
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS reactions (id INTEGER PRIMARY KEY AUTOINCREMENT, announcement_id INTEGER, member_id INTEGER, emoji TEXT, created_at TEXT)"
   ).run();
+  // Phase 2: member feed (everyone can post), comments, reactions, reports.
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, author_id INTEGER, author_name TEXT, body TEXT, image_url TEXT, removed INTEGER DEFAULT 0, removed_by INTEGER)"
+  ).run();
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS post_reactions (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, member_id INTEGER, emoji TEXT, created_at TEXT)"
+  ).run();
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS post_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, member_id INTEGER, author_name TEXT, body TEXT, created_at TEXT, removed INTEGER DEFAULT 0)"
+  ).run();
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS post_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, member_id INTEGER, reason TEXT, created_at TEXT)"
+  ).run();
   schemaReady = true;
 }
 
@@ -574,6 +587,152 @@ async function appReact(request, env) {
   return json({ ok: true, reactions: (summary[aid] && summary[aid].counts) || {}, mine: (summary[aid] && summary[aid].mine) || {} });
 }
 
+/* ---------- member feed (Phase 2A): everyone can post ---------- */
+
+function roleBoost(role) { return role === "superadmin" ? 40 : role === "admin" ? 20 : 0; }
+
+// Transparent "Top" ranking: role boost (founders/admins reach further) + engagement + recency.
+// Nothing is hidden — "Latest" shows everything newest-first.
+async function appPosts(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  const staff = isStaff(me.effective_role);
+  let sort = new URL(request.url).searchParams.get("sort");
+  if (sort === "reported" && !staff) sort = "top";
+  if (!["top", "latest", "reported"].includes(sort)) sort = "top";
+
+  const rows = (await env.DB.prepare(
+    "SELECT p.*, m.avatar_url AS author_photo, m.tag AS author_tag, m.role AS author_role, m.email AS author_email " +
+    "FROM posts p LEFT JOIN members m ON m.id = p.author_id WHERE p.removed = 0 ORDER BY p.created_at DESC LIMIT 300"
+  ).all()).results || [];
+  if (!rows.length) return json({ ok: true, posts: [], sort, emojis: EMOJIS });
+
+  const ids = rows.map((r) => r.id);
+  const ph = ids.map(() => "?").join(",");
+  const rx = (await env.DB.prepare(`SELECT post_id, emoji, member_id FROM post_reactions WHERE post_id IN (${ph})`).bind(...ids).all()).results || [];
+  const rmap = {}; ids.forEach((id) => rmap[id] = { counts: {}, mine: {} });
+  rx.forEach((r) => { const b = rmap[r.post_id]; if (!b) return; b.counts[r.emoji] = (b.counts[r.emoji] || 0) + 1; if (r.member_id === me.id) b.mine[r.emoji] = true; });
+  const cc = (await env.DB.prepare(`SELECT post_id, COUNT(*) AS n FROM post_comments WHERE removed = 0 AND post_id IN (${ph}) GROUP BY post_id`).bind(...ids).all()).results || [];
+  const cmap = {}; cc.forEach((r) => cmap[r.post_id] = r.n);
+  const rp = (await env.DB.prepare(`SELECT post_id, COUNT(*) AS n FROM post_reports WHERE post_id IN (${ph}) GROUP BY post_id`).bind(...ids).all()).results || [];
+  const pmap = {}; rp.forEach((r) => pmap[r.post_id] = r.n);
+
+  const now = Date.now();
+  let list = rows.map((r) => {
+    const arole = effectiveRole({ email: r.author_email, role: r.author_role }, env);
+    const rc = rmap[r.id] || { counts: {}, mine: {} };
+    const reactionsTotal = Object.keys(rc.counts).reduce((a, k) => a + rc.counts[k], 0);
+    const comments = cmap[r.id] || 0;
+    const reports = pmap[r.id] || 0;
+    const hours = Math.max(0, (now - new Date(r.created_at).getTime()) / 3600000);
+    const score = roleBoost(arole) + reactionsTotal * 3 + comments * 5 + 50 / (1 + hours / 18);
+    return {
+      id: r.id, created_at: r.created_at, author_id: r.author_id, author_name: r.author_name,
+      author_photo: r.author_photo || "", author_tag: r.author_tag || "", author_role: arole,
+      body: r.body, image_url: r.image_url || "", reactions: rc.counts, mine: rc.mine,
+      comment_count: comments, report_count: staff ? reports : 0,
+      can_remove: staff || r.author_id === me.id, _score: score, _rep: reports > 0,
+    };
+  });
+  if (sort === "latest") list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  else if (sort === "reported") list = list.filter((p) => p._rep).sort((a, b) => b.report_count - a.report_count || new Date(b.created_at) - new Date(a.created_at));
+  else list.sort((a, b) => b._score - a._score);
+  list.forEach((p) => { delete p._score; delete p._rep; });
+  return json({ ok: true, posts: list, sort, emojis: EMOJIS });
+}
+
+async function appCreatePost(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const text = String(body.body || "").trim().slice(0, 4000);
+  const image = String(body.image_url || "").slice(0, 300);
+  if (!text && !image) return json({ ok: false, error: "Write something or add an image." }, 400);
+  await env.DB.prepare("INSERT INTO posts (created_at, author_id, author_name, body, image_url, removed) VALUES (?,?,?,?,?,0)")
+    .bind(new Date().toISOString(), me.id, me.full_name, text, image).run();
+  return json({ ok: true });
+}
+
+async function appDeletePost(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const id = parseInt(body.id, 10); if (!id) return json({ ok: false, error: "Bad request." }, 400);
+  const row = (await env.DB.prepare("SELECT author_id FROM posts WHERE id=?").bind(id).all()).results[0];
+  if (!row) return json({ ok: true });
+  if (row.author_id !== me.id && !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
+  await env.DB.prepare("UPDATE posts SET removed=1, removed_by=? WHERE id=?").bind(me.id, id).run();
+  return json({ ok: true });
+}
+
+async function appPostReact(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const pid = parseInt(body.post_id, 10); const emoji = String(body.emoji || "");
+  if (!pid || !EMOJIS.includes(emoji)) return json({ ok: false, error: "Bad request." }, 400);
+  const ex = (await env.DB.prepare("SELECT id FROM post_reactions WHERE post_id=? AND member_id=? AND emoji=?").bind(pid, me.id, emoji).all()).results[0];
+  if (ex) await env.DB.prepare("DELETE FROM post_reactions WHERE id=?").bind(ex.id).run();
+  else await env.DB.prepare("INSERT INTO post_reactions (post_id, member_id, emoji, created_at) VALUES (?,?,?,?)").bind(pid, me.id, emoji, new Date().toISOString()).run();
+  const rx = (await env.DB.prepare("SELECT emoji, member_id FROM post_reactions WHERE post_id=?").bind(pid).all()).results || [];
+  const counts = {}, mine = {}; rx.forEach((r) => { counts[r.emoji] = (counts[r.emoji] || 0) + 1; if (r.member_id === me.id) mine[r.emoji] = true; });
+  return json({ ok: true, reactions: counts, mine });
+}
+
+async function appPostComments(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  const pid = parseInt(new URL(request.url).searchParams.get("post_id"), 10);
+  if (!pid) return json({ ok: false, error: "Bad request." }, 400);
+  const staff = isStaff(me.effective_role);
+  const rows = (await env.DB.prepare(
+    "SELECT c.*, m.avatar_url AS author_photo, m.tag AS author_tag, m.role AS author_role, m.email AS author_email " +
+    "FROM post_comments c LEFT JOIN members m ON m.id = c.member_id WHERE c.post_id=? AND c.removed=0 ORDER BY c.created_at ASC"
+  ).bind(pid).all()).results || [];
+  const comments = rows.map((r) => ({
+    id: r.id, created_at: r.created_at, author_name: r.author_name, author_photo: r.author_photo || "",
+    author_tag: r.author_tag || "", author_role: effectiveRole({ email: r.author_email, role: r.author_role }, env),
+    body: r.body, can_remove: staff || r.member_id === me.id,
+  }));
+  return json({ ok: true, comments });
+}
+
+async function appAddComment(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const pid = parseInt(body.post_id, 10); const text = String(body.body || "").trim().slice(0, 2000);
+  if (!pid || !text) return json({ ok: false, error: "Write a comment." }, 400);
+  const post = (await env.DB.prepare("SELECT id FROM posts WHERE id=? AND removed=0").bind(pid).all()).results[0];
+  if (!post) return json({ ok: false, error: "Post not found." }, 404);
+  await env.DB.prepare("INSERT INTO post_comments (post_id, member_id, author_name, body, created_at, removed) VALUES (?,?,?,?,?,0)")
+    .bind(pid, me.id, me.full_name, text, new Date().toISOString()).run();
+  return json({ ok: true });
+}
+
+async function appDeleteComment(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const id = parseInt(body.id, 10); if (!id) return json({ ok: false, error: "Bad request." }, 400);
+  const row = (await env.DB.prepare("SELECT member_id FROM post_comments WHERE id=?").bind(id).all()).results[0];
+  if (!row) return json({ ok: true });
+  if (row.member_id !== me.id && !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
+  await env.DB.prepare("UPDATE post_comments SET removed=1 WHERE id=?").bind(id).run();
+  return json({ ok: true });
+}
+
+async function appReportPost(request, env) {
+  const me = await currentMember(request, env);
+  if (!me) return json({ ok: false, error: "unauthorized" }, 401);
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false, error: "Bad request." }, 400); }
+  const pid = parseInt(body.post_id, 10); if (!pid) return json({ ok: false, error: "Bad request." }, 400);
+  const reason = String(body.reason || "").slice(0, 300);
+  const ex = (await env.DB.prepare("SELECT id FROM post_reports WHERE post_id=? AND member_id=?").bind(pid, me.id).all()).results[0];
+  if (!ex) await env.DB.prepare("INSERT INTO post_reports (post_id, member_id, reason, created_at) VALUES (?,?,?,?)").bind(pid, me.id, reason, new Date().toISOString()).run();
+  return json({ ok: true });
+}
+
 async function appMembersAdmin(request, env) {
   const me = await currentMember(request, env);
   if (!me || !isStaff(me.effective_role)) return json({ ok: false, error: "forbidden" }, 403);
@@ -697,6 +856,15 @@ export default {
     if (p === "/api/app/announcements" && method === "POST") return appPostAnnouncement(request, env);
     if (p === "/api/app/upload" && method === "POST") return appUpload(request, env);
     if (p.startsWith("/api/app/media/") && method === "GET") return appMedia(request, env, p);
+    // Member feed
+    if (p === "/api/app/posts" && method === "GET") return appPosts(request, env);
+    if (p === "/api/app/posts" && method === "POST") return appCreatePost(request, env);
+    if (p === "/api/app/post-delete" && method === "POST") return appDeletePost(request, env);
+    if (p === "/api/app/post-react" && method === "POST") return appPostReact(request, env);
+    if (p === "/api/app/post-comments" && method === "GET") return appPostComments(request, env);
+    if (p === "/api/app/post-comment" && method === "POST") return appAddComment(request, env);
+    if (p === "/api/app/post-comment-delete" && method === "POST") return appDeleteComment(request, env);
+    if (p === "/api/app/post-report" && method === "POST") return appReportPost(request, env);
     if (p === "/api/app/react" && method === "POST") return appReact(request, env);
     if (p === "/api/app/members-admin" && method === "GET") return appMembersAdmin(request, env);
     if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
