@@ -209,6 +209,10 @@
   .sheet .mstatus{margin-right:auto;font-size:.84rem;font-weight:600;color:var(--muted)}
   .sheet .mstatus.ok{color:#1e9e57} .sheet .mstatus.bad{color:#c0392b}
 
+  /* new-announcement launcher */
+  .btn.newann{width:100%;justify-content:center;background:var(--soft);color:var(--purple-d);border:1.5px dashed rgba(96,53,201,.4);box-shadow:none}
+  .btn.newann:hover{background:rgba(96,53,201,.12);color:var(--purple-d);transform:none}
+
   /* rank chip + sections */
   .chip.rank{background:var(--navy);color:var(--lime)}
   .ranksection{font-family:var(--disp);font-weight:800;font-size:1.05rem;color:var(--purple-d);margin:20px 0 10px;display:flex;align-items:center;gap:8px}
@@ -481,7 +485,13 @@
   /* ---- home / announcements ---- */
   async function renderHome(){
     main.appendChild(el('h2','h','Announcements'));
-    if(isStaff()) main.appendChild(composer(null));
+    if(isStaff()){
+      var slot=el('div'); main.appendChild(slot);
+      var showBtn, showComposer;
+      showBtn=function(){ slot.innerHTML=''; var b=el('button','btn newann'); b.textContent='＋  New announcement'; b.addEventListener('click',function(){ showComposer(); }); slot.appendChild(b); };
+      showComposer=function(){ slot.innerHTML=''; var comp=composer(null, showBtn); slot.appendChild(comp); comp.scrollIntoView({behavior:'smooth',block:'nearest'}); };
+      showBtn();
+    }
     var wrap=el('div'); main.appendChild(wrap);
     wrap.appendChild(el('div','empty','Loading…'));
     var r=await api('/api/app/announcements'); var j=await r.json().catch(function(){return{};});
@@ -506,9 +516,9 @@
     img.src=url;
   }
 
-  function composer(editing){
+  function composer(editing, onCancel){
     var c=el('div','card composer');
-    c.appendChild(el('label',null, editing?'Edit announcement':'Post an announcement'));
+    c.appendChild(el('label',null, editing?'Edit announcement':'New announcement'));
     var title=el('input'); title.placeholder='Title'; title.value=editing?editing.title:''; c.appendChild(title);
     var bodyI=el('textarea'); bodyI.placeholder='Share an update, event, opportunity or prompt…'; bodyI.value=editing?editing.body:''; c.appendChild(bodyI);
 
@@ -552,6 +562,7 @@
     var acts=el('div','btnrow');
     var go=el('button','btn', editing?'Save changes':'Post announcement'); acts.appendChild(go);
     if(editing){ var cancel=el('button','btn ghost','Cancel'); cancel.addEventListener('click',function(){ tab='home'; renderHome(); }); acts.appendChild(cancel); }
+    else if(onCancel){ var cancel2=el('button','btn ghost','Cancel'); cancel2.addEventListener('click', onCancel); acts.appendChild(cancel2); }
     c.appendChild(acts); c.appendChild(m);
     go.addEventListener('click', async function(){
       m.textContent='';
