@@ -17,8 +17,8 @@
     --disp:'Montserrat',system-ui,sans-serif; --body:'Space Grotesk','Montserrat',system-ui,sans-serif;
   }
   *{box-sizing:border-box;margin:0}
-  html{-webkit-text-size-adjust:100%}
-  body{font-family:var(--body);background:var(--cream);color:var(--ink);line-height:1.55;font-size:16px}
+  html{-webkit-text-size-adjust:100%;overflow-x:hidden}
+  body{font-family:var(--body);background:var(--cream);color:var(--ink);line-height:1.55;font-size:16px;overflow-x:hidden;max-width:100%}
   a{color:var(--purple);text-decoration:none}
   a:hover{text-decoration:underline}
   .hidden{display:none !important}
@@ -157,7 +157,7 @@
   .ccomposer{display:flex;gap:10px;align-items:center}
   .crow{flex:1;display:flex;gap:8px}
   .crow input{margin:0}
-  .mrow{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .mrow{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
   .mrow:last-child{border-bottom:none}
   .mrow .who{flex:1;min-width:0}
   .mrow .who .n{font-family:var(--disp);font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -209,6 +209,32 @@
   .sheet .mstatus{margin-right:auto;font-size:.84rem;font-weight:600;color:var(--muted)}
   .sheet .mstatus.ok{color:#1e9e57} .sheet .mstatus.bad{color:#c0392b}
 
+  /* rank chip + sections */
+  .chip.rank{background:var(--navy);color:var(--lime)}
+  .ranksection{font-family:var(--disp);font-weight:800;font-size:1.05rem;color:var(--purple-d);margin:20px 0 10px;display:flex;align-items:center;gap:8px}
+  .ranksection:first-child{margin-top:4px}
+  .ranksection .cnt{font-size:.78rem;font-weight:700;color:var(--muted)}
+  .rankrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+  .rankrow .lab{font-family:var(--disp);font-weight:700;font-size:.74rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .rankrow input.rk{width:150px;margin:0;padding:8px 10px;font-size:.84rem}
+  .rankrow input.rw{width:66px;margin:0;padding:8px 10px;font-size:.84rem}
+
+  /* photo cropper */
+  .cropstage{width:260px;height:260px;max-width:78vw;max-height:78vw;margin:10px auto 2px;border-radius:50%;overflow:hidden;background:#0B1F3A;touch-action:none;cursor:grab}
+  .cropstage:active{cursor:grabbing}
+  .cropcanvas{display:block;width:100%;height:100%}
+  .crophint{text-align:center;color:var(--muted);font-size:.8rem;margin:6px 0 0}
+  .cropzoom{width:calc(100% - 44px);display:block;margin:12px auto 2px}
+
+  /* mobile */
+  @media(max-width:600px){
+    header{gap:10px;padding:12px 14px}
+    .word{display:none}
+    .me .meinfo{display:none}
+    nav.tabs{top:62px}
+    .mrow .ctrls{justify-content:flex-start}
+  }
+
   /* login */
   .login{max-width:420px;margin:9vh auto 0;padding:0 16px}
   .login .card{padding:32px 26px;text-align:center}
@@ -254,7 +280,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="home" class="active">Community</button>
     <button data-tab="feed">Feed</button>
-    <button data-tab="directory">Members</button>
+    <button data-tab="directory">People</button>
     <button data-tab="profile">My Profile</button>
     <button data-tab="applicants" class="hidden" id="tabApplicants">Applications</button>
     <button data-tab="members" class="hidden" id="tabMembers">Manage</button>
@@ -299,6 +325,44 @@
     return a; }
   function roleChip(role){ return el('span','chip role-'+role, role==='superadmin'?'Super Admin':role==='admin'?'Admin':'Member'); }
   function tagChip(t){ return el('span','chip tag', t); }
+  function rankChip(t){ return el('span','chip rank', t); }
+
+  /* square photo cropper with drag + zoom; outputs a 512 webp blob */
+  function openCropper(file, cb){
+    var url=URL.createObjectURL(file); var img=new Image();
+    img.onload=function(){
+      var VP=260;
+      var overlay=el('div','modal'); overlay.classList.add('open');
+      var sheet=el('div','sheet'); sheet.style.maxWidth='340px';
+      sheet.appendChild(el('h3',null,'Position your photo'));
+      var stage=el('div','cropstage'); var cv=document.createElement('canvas'); cv.width=VP; cv.height=VP; cv.className='cropcanvas';
+      stage.appendChild(cv); sheet.appendChild(stage);
+      sheet.appendChild(el('div','crophint','Drag to move · slide to zoom'));
+      var zoom=el('input','cropzoom'); zoom.type='range'; zoom.min='1'; zoom.max='3'; zoom.step='0.01'; zoom.value='1'; sheet.appendChild(zoom);
+      var macts=el('div','macts'); var cancel=el('button','btn ghost','Cancel'); var use=el('button','btn','Use photo');
+      macts.appendChild(cancel); macts.appendChild(use); sheet.appendChild(macts);
+      overlay.appendChild(sheet); document.body.appendChild(overlay);
+      var minScale=Math.max(VP/img.width, VP/img.height), scale=minScale;
+      var ox=(VP-img.width*scale)/2, oy=(VP-img.height*scale)/2;
+      function clamp(){ if(ox>0)ox=0; if(oy>0)oy=0; var mx=VP-img.width*scale, my=VP-img.height*scale; if(ox<mx)ox=mx; if(oy<my)oy=my; }
+      function draw(){ var ctx=cv.getContext('2d'); ctx.clearRect(0,0,VP,VP); ctx.drawImage(img,ox,oy,img.width*scale,img.height*scale); }
+      clamp(); draw();
+      zoom.addEventListener('input',function(){ var ns=minScale*parseFloat(zoom.value); var c=VP/2; ox=c-(c-ox)*(ns/scale); oy=c-(c-oy)*(ns/scale); scale=ns; clamp(); draw(); });
+      var dragging=false, lx, ly, f=1;
+      stage.addEventListener('pointerdown',function(e){ dragging=true; var rect=stage.getBoundingClientRect(); f=VP/rect.width; lx=e.clientX; ly=e.clientY; try{stage.setPointerCapture(e.pointerId);}catch(_){} });
+      stage.addEventListener('pointermove',function(e){ if(!dragging)return; ox+=(e.clientX-lx)*f; oy+=(e.clientY-ly)*f; lx=e.clientX; ly=e.clientY; clamp(); draw(); });
+      function endDrag(){ dragging=false; }
+      stage.addEventListener('pointerup',endDrag); stage.addEventListener('pointercancel',endDrag);
+      function close(){ URL.revokeObjectURL(url); if(overlay.parentNode) document.body.removeChild(overlay); }
+      cancel.addEventListener('click',close);
+      overlay.addEventListener('click',function(e){ if(e.target===overlay) close(); });
+      use.addEventListener('click',function(){ var S=512, out=document.createElement('canvas'); out.width=S; out.height=S; var r=S/VP;
+        out.getContext('2d').drawImage(img,ox*r,oy*r,img.width*scale*r,img.height*scale*r);
+        out.toBlob(function(b){ close(); cb(b); }, 'image/webp', 0.85); });
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); cb(null); };
+    img.src=url;
+  }
 
   /* ---- login ---- */
   document.getElementById('loginForm').addEventListener('submit', async function(e){
@@ -671,30 +735,41 @@
     cc.appendChild(meta); d.appendChild(cc); return d;
   }
 
-  /* ---- directory ---- */
+  /* ---- people (directory, grouped by rank) ---- */
   async function renderDirectory(){
-    main.appendChild(el('h2','h','Member directory'));
+    main.appendChild(el('h2','h','People'));
     var wrap=el('div'); main.appendChild(wrap); wrap.appendChild(el('div','empty','Loading…'));
     var r=await api('/api/app/directory'); var j=await r.json().catch(function(){return{};});
     wrap.innerHTML='';
     if(!j.ok){ wrap.appendChild(el('div','empty','Could not load.')); return; }
-    if(!j.members.length){ wrap.appendChild(el('div','empty','No members are listed yet. Opt in from your Profile tab.')); return; }
-    j.members.forEach(function(m){
-      var c=el('div','card dir');
-      var by=el('div','byline'); by.appendChild(avatar(m.full_name,m.avatar_url,46));
-      var who=el('div','who'); var n=el('div','n'); n.style.fontFamily="'Montserrat',sans-serif"; n.style.fontWeight='800'; n.style.fontSize='1.05rem'; n.style.display='flex'; n.style.alignItems='center'; n.style.gap='7px'; n.style.flexWrap='wrap';
-      n.appendChild(document.createTextNode(m.full_name||''));
-      if(m.tag) n.appendChild(tagChip(m.tag)); else if(m.role&&m.role!=='member') n.appendChild(roleChip(m.role));
-      who.appendChild(n);
-      var sub=[m.occupation,m.location].filter(Boolean).join(' · ');
-      if(sub) who.appendChild(el('div','sub',sub));
-      by.appendChild(who); c.appendChild(by);
-      if(m.quote) c.appendChild(el('div','quote','“'+m.quote+'”'));
-      if(m.bio) c.appendChild(el('div','bio',m.bio));
-      if(m.skills){ var sk=el('div','skills'); sk.appendChild(el('b',null,'Skills: ')); sk.appendChild(document.createTextNode(m.skills)); c.appendChild(sk); }
-      if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var p=el('div','skills'); var a=el('a',null,'View profile ↗'); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; p.appendChild(a); c.appendChild(p); }
-      wrap.appendChild(c);
+    if(!j.members.length){ wrap.appendChild(el('div','empty','No members are listed yet. Opt in from your My Profile tab.')); return; }
+    // group by rank label, groups ordered by their top weight (server already sorts members)
+    var order=[], byLabel={};
+    j.members.forEach(function(m){ var lab=m.rank||'Community Member'; var w=m.rank_weight||0;
+      if(!byLabel[lab]){ byLabel[lab]={label:lab,weight:w,members:[]}; order.push(byLabel[lab]); }
+      byLabel[lab].members.push(m); if(w>byLabel[lab].weight) byLabel[lab].weight=w; });
+    order.sort(function(a,b){ return b.weight-a.weight; });
+    order.forEach(function(g){
+      var h=el('div','ranksection'); h.appendChild(document.createTextNode(g.label)); h.appendChild(el('span','cnt','· '+g.members.length)); wrap.appendChild(h);
+      g.members.forEach(function(m){ wrap.appendChild(dirCard(m)); });
     });
+  }
+  function dirCard(m){
+    var c=el('div','card dir');
+    var by=el('div','byline'); by.appendChild(avatar(m.full_name,m.avatar_url,46));
+    var who=el('div','who'); var n=el('div','n'); n.style.fontFamily="'Montserrat',sans-serif"; n.style.fontWeight='800'; n.style.fontSize='1.05rem'; n.style.display='flex'; n.style.alignItems='center'; n.style.gap='7px'; n.style.flexWrap='wrap';
+    n.appendChild(document.createTextNode(m.full_name||''));
+    if(m.rank) n.appendChild(rankChip(m.rank));
+    if(m.tag) n.appendChild(tagChip(m.tag));
+    who.appendChild(n);
+    var sub=[m.occupation,m.location].filter(Boolean).join(' · ');
+    if(sub) who.appendChild(el('div','sub',sub));
+    by.appendChild(who); c.appendChild(by);
+    if(m.quote) c.appendChild(el('div','quote','“'+m.quote+'”'));
+    if(m.bio) c.appendChild(el('div','bio',m.bio));
+    if(m.skills){ var sk=el('div','skills'); sk.appendChild(el('b',null,'Skills: ')); sk.appendChild(document.createTextNode(m.skills)); c.appendChild(sk); }
+    if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var p=el('div','skills'); var a=el('a',null,'View profile ↗'); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; p.appendChild(a); c.appendChild(p); }
+    return c;
   }
 
   /* ---- profile ---- */
@@ -719,11 +794,12 @@
     photoBtn.addEventListener('click',function(){ photoFile.click(); });
     photoFile.addEventListener('change',function(){
       var f=photoFile.files&&photoFile.files[0]; if(!f) return;
-      photoMsg.textContent='Optimising photo…'; photoBtn.disabled=true;
-      compressImage(f, 512, function(blob){
-        if(!blob){ photoMsg.textContent='Could not read that image.'; photoBtn.disabled=false; return; }
+      openCropper(f, function(blob){
+        photoFile.value='';
+        if(!blob){ return; }
+        photoMsg.textContent='Uploading…'; photoBtn.disabled=true;
         fetch('/api/app/upload',{method:'POST',headers:{'Content-Type':blob.type},body:blob}).then(function(r){return r.json().catch(function(){return{};});}).then(function(j){
-          photoBtn.disabled=false; photoFile.value='';
+          photoBtn.disabled=false;
           if(j.ok){ avatarUrl=j.url; repaintAv(); photoBtn.textContent='📷  Change photo'; photoMsg.textContent=''; }
           else { photoMsg.textContent=j.error||'Upload failed.'; }
         }).catch(function(){ photoBtn.disabled=false; photoMsg.textContent='Upload failed.'; });
@@ -745,6 +821,10 @@
     c.appendChild(el('div','fieldnote','Shown in the member directory.'));
     var bio=el('textarea'); bio.value=me.bio||''; bio.placeholder='A line about you, what you do and what you are looking for.'; c.appendChild(bio);
 
+    c.appendChild(el('label',null,'Skills, interests & how you can contribute'));
+    c.appendChild(el('div','fieldnote','Shown in the directory so others can find you.'));
+    var skills=el('textarea'); skills.value=me.skills||''; skills.style.minHeight='80px'; skills.placeholder='e.g. Data analysis, Python, public speaking. Interested in fintech and community building.'; c.appendChild(skills);
+
     c.appendChild(el('label',null,'Favourite quote'));
     c.appendChild(el('div','fieldnote','A line that represents you (optional).'));
     var quote=el('input'); quote.value=me.quote||''; quote.maxLength=200; quote.placeholder='e.g. Build the thing you wish existed.'; c.appendChild(quote);
@@ -758,11 +838,11 @@
     var m=el('div','msg'); var save=el('button','btn','Save profile');
     save.addEventListener('click', async function(){
       m.className='msg'; m.textContent=''; save.disabled=true; save.textContent='Saving…';
-      var payload={bio:bio.value,social_link:social.value,show_in_directory:chk.checked?1:0,quote:quote.value,avatar_url:avatarUrl};
+      var payload={bio:bio.value,social_link:social.value,show_in_directory:chk.checked?1:0,quote:quote.value,avatar_url:avatarUrl,skills:skills.value};
       if(tagI) payload.tag=tagI.value;
       var r=await api('/api/app/profile',{method:'POST',body:JSON.stringify(payload)});
       var j=await r.json().catch(function(){return{};});
-      if(j.ok){ me.bio=bio.value; me.social_link=social.value; me.show_in_directory=chk.checked; me.quote=quote.value; me.avatar_url=avatarUrl; if(tagI){ me.tag=tagI.value; } paintMe(); m.className='msg ok'; m.textContent='Saved.'; }
+      if(j.ok){ me.bio=bio.value; me.social_link=social.value; me.show_in_directory=chk.checked; me.quote=quote.value; me.avatar_url=avatarUrl; me.skills=skills.value; if(tagI){ me.tag=tagI.value; } paintMe(); m.className='msg ok'; m.textContent='Saved.'; }
       else { m.className='msg err'; m.textContent=j.error||'Could not save.'; }
       save.disabled=false; save.textContent='Save profile';
     });
@@ -786,6 +866,7 @@
       row.appendChild(avatar(m.full_name,m.avatar_url,40));
       var who=el('div','who'); var n=el('div','n'); n.appendChild(document.createTextNode(m.full_name||''));
       var rb=roleChip(m.role); n.appendChild(rb);
+      if(m.rank) n.appendChild(rankChip(m.rank));
       if(m.tag) n.appendChild(tagChip(m.tag));
       var rvBadge=el('span','chip reviewer','Reviewer'); rvBadge.style.display=m.can_review?'inline-flex':'none'; n.appendChild(rvBadge);
       who.appendChild(n); if(m.occupation) who.appendChild(el('div','sub',m.occupation)); row.appendChild(who);
@@ -812,6 +893,24 @@
         });
         rl.appendChild(ck); rl.appendChild(document.createTextNode('Can review')); ctrls.appendChild(rl);
         row.appendChild(ctrls);
+      }
+      if(canRole){
+        var rr2=el('div','rankrow');
+        rr2.appendChild(el('span','lab','Rank'));
+        var rkI=el('input','rk'); rkI.placeholder='e.g. Founding Member'; rkI.value=m.rank||'';
+        var rwI=el('input','rw'); rwI.type='number'; rwI.min='0'; rwI.max='9999'; rwI.title='Order (higher = nearer the top)'; rwI.value=(m.rank_weight||0);
+        rr2.appendChild(rkI); rr2.appendChild(el('span','lab','order')); rr2.appendChild(rwI);
+        var setBtn=el('button','clink','Save'); setBtn.style.fontSize='.8rem';
+        setBtn.addEventListener('click', async function(){
+          setBtn.disabled=true; var prev=setBtn.textContent; setBtn.textContent='…';
+          var rr=await api('/api/app/rank',{method:'POST',body:JSON.stringify({member_id:m.id,rank:rkI.value,rank_weight:parseInt(rwI.value,10)||0})});
+          var jj=await rr.json().catch(function(){return{};});
+          setBtn.disabled=false; setBtn.textContent=jj.ok?'Saved ✓':'Save';
+          if(jj.ok){ m.rank=rkI.value; m.rank_weight=parseInt(rwI.value,10)||0; setTimeout(function(){ setBtn.textContent='Save'; },1200); }
+          else { alert(jj.error||'Could not save rank.'); }
+        });
+        rr2.appendChild(setBtn);
+        row.appendChild(rr2);
       }
       card.appendChild(row);
     });
