@@ -226,6 +226,25 @@
   .crophint{text-align:center;color:var(--muted);font-size:.8rem;margin:6px 0 0}
   .cropzoom{width:calc(100% - 44px);display:block;margin:12px auto 2px}
 
+  /* community chat */
+  .chatcard{padding:0;overflow:hidden}
+  .chatmsgs{display:flex;flex-direction:column;gap:12px;padding:18px;height:56vh;min-height:300px;overflow-y:auto}
+  .cmsg{display:flex;gap:9px;align-items:flex-end;max-width:86%}
+  .cmsg.mine{margin-left:auto;flex-direction:row-reverse}
+  .cmsg .bub{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
+  .cmsg.mine .bub{background:linear-gradient(135deg,var(--purple),var(--purple-d));color:#fff;border-color:transparent}
+  .cmsg .bn{font-family:var(--disp);font-weight:700;font-size:.78rem;color:var(--purple-d);margin-bottom:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .cmsg .bt{font-size:.98rem;white-space:pre-wrap;word-break:break-word}
+  .cmsg .btime{font-size:.64rem;color:var(--muted);margin-top:4px}
+  .cmsg.mine .btime{color:rgba(255,255,255,.75)}
+  .chatstatus{font-size:.72rem;color:var(--muted);padding:3px 18px 0;text-align:right}
+  .chatstatus.live{color:#1f9d55}
+  .chatstatus.live:before{content:'\25CF  '}
+  .chatstatus.off{color:#c0392b}
+  .chatbar{display:flex;gap:9px;padding:12px 16px 16px;border-top:1px solid var(--line);align-items:flex-end}
+  .chatbar .chatin{margin:0;flex:1;resize:none;min-height:46px;max-height:120px;line-height:1.4}
+  .chatbar .btn{min-height:46px;flex:0 0 auto}
+
   /* mobile */
   @media(max-width:600px){
     header{gap:10px;padding:12px 14px}
@@ -280,6 +299,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="home" class="active">Community</button>
     <button data-tab="feed">Feed</button>
+    <button data-tab="chat">Chat</button>
     <button data-tab="directory">People</button>
     <button data-tab="profile">My Profile</button>
     <button data-tab="applicants" class="hidden" id="tabApplicants">Applications</button>
@@ -377,7 +397,7 @@
     finally{ btn.disabled=false; btn.textContent='Sign in'; }
   });
 
-  document.getElementById('logoutBtn').addEventListener('click', async function(){ await api('/api/app/logout',{method:'POST'}); me=null; show('login'); });
+  document.getElementById('logoutBtn').addEventListener('click', async function(){ closeChat(); await api('/api/app/logout',{method:'POST'}); me=null; show('login'); });
 
   /* ---- tabs ---- */
   document.getElementById('tabs').addEventListener('click', function(e){
@@ -388,9 +408,11 @@
   });
 
   function render(){
+    closeChat();
     main.innerHTML='';
     if(tab==='home') return renderHome();
     if(tab==='feed') return renderFeed();
+    if(tab==='chat') return renderChat();
     if(tab==='directory') return renderDirectory();
     if(tab==='profile') return renderProfile();
     if(tab==='applicants') return renderApplicants();
@@ -770,6 +792,54 @@
     if(m.skills){ var sk=el('div','skills'); sk.appendChild(el('b',null,'Skills: ')); sk.appendChild(document.createTextNode(m.skills)); c.appendChild(sk); }
     if(m.social_link && /^https?:\/\//i.test(m.social_link)){ var p=el('div','skills'); var a=el('a',null,'View profile ↗'); a.href=m.social_link; a.target='_blank'; a.rel='noopener noreferrer'; p.appendChild(a); c.appendChild(p); }
     return c;
+  }
+
+  /* ---- community chat (live) ---- */
+  var chatWS=null, chatMsgs=null;
+  function closeChat(){ if(chatWS){ try{ chatWS.onmessage=null; chatWS.onclose=null; chatWS.close(); }catch(_){} chatWS=null; } chatMsgs=null; }
+  function scrollChat(){ if(chatMsgs) chatMsgs.scrollTop=chatMsgs.scrollHeight; }
+  function chatBubble(mm){
+    var mine = me && String(mm.mid)===String(me.id);
+    var d=el('div','cmsg'+(mine?' mine':''));
+    if(!mine) d.appendChild(avatar(mm.name, mm.photo, 34));
+    var b=el('div','bub');
+    if(!mine){ var nm=el('div','bn'); nm.appendChild(document.createTextNode(mm.name||'Member')); if(mm.role&&mm.role!=='member') nm.appendChild(roleChip(mm.role)); b.appendChild(nm); }
+    b.appendChild(el('div','bt', mm.text));
+    b.appendChild(el('div','btime', fmtDateTime(mm.ts)));
+    d.appendChild(b); return d;
+  }
+  async function renderChat(){
+    main.appendChild(el('h2','h','Community chat'));
+    var card=el('div','card chatcard');
+    var msgs=el('div','chatmsgs'); card.appendChild(msgs); chatMsgs=msgs;
+    var bar=el('div','chatbar');
+    var inp=el('textarea','chatin'); inp.rows=1; inp.placeholder='Message the community…';
+    var send=el('button','btn','Send');
+    bar.appendChild(inp); bar.appendChild(send); card.appendChild(bar); main.appendChild(card);
+    msgs.appendChild(el('div','empty','Loading messages…'));
+    var r=await api('/api/app/chat/history');
+    if(r.status===401){ closeChat(); show('login'); return; }
+    if(tab!=='chat') return; // user navigated away while loading
+    var j=await r.json().catch(function(){return{};});
+    msgs.innerHTML='';
+    if(!j.ok){ msgs.appendChild(el('div','empty', j.error||'Chat is unavailable right now.')); return; }
+    if(!(j.messages||[]).length){ msgs.appendChild(el('div','empty','No messages yet. Say hello 👋')); }
+    (j.messages||[]).forEach(function(mm){ msgs.appendChild(chatBubble(mm)); });
+    scrollChat();
+    var status=el('div','chatstatus'); status.textContent='Connecting…'; bar.parentNode.insertBefore(status, bar);
+    try{
+      var proto = location.protocol==='https:' ? 'wss:' : 'ws:';
+      var sock = new WebSocket(proto+'//'+location.host+'/api/app/chat/ws');
+      chatWS = sock;
+      sock.onopen = function(){ status.textContent='Live'; status.className='chatstatus live'; };
+      sock.onmessage = function(ev){ try{ var d=JSON.parse(ev.data); if(d.type==='msg'){ var e=msgs.querySelector('.empty'); if(e) e.remove(); msgs.appendChild(chatBubble(d.msg)); scrollChat(); } }catch(_){} };
+      sock.onclose = function(){ if(chatWS===sock){ status.textContent='Disconnected'; status.className='chatstatus off'; } };
+      sock.onerror = function(){ status.textContent='Connection problem'; status.className='chatstatus off'; };
+    }catch(_){ status.textContent='Could not connect.'; status.className='chatstatus off'; }
+    function doSend(){ var t=inp.value.trim(); if(!t) return; if(!chatWS||chatWS.readyState!==1){ status.textContent='Not connected yet…'; return; } chatWS.send(JSON.stringify({text:t})); inp.value=''; inp.style.height='auto'; }
+    send.addEventListener('click', doSend);
+    inp.addEventListener('input', function(){ inp.style.height='auto'; inp.style.height=Math.min(inp.scrollHeight,120)+'px'; });
+    inp.addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); doSend(); } });
   }
 
   /* ---- profile ---- */

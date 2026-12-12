@@ -745,6 +745,30 @@ async function appMembersAdmin(request, env) {
   return json({ ok: true, members, me_role: me.effective_role });
 }
 
+// Community chat: validate the member session, then proxy to the ChatRoom
+// Durable Object (one shared "community" room). Carries identity in headers.
+async function appChat(request, env, kind) {
+  const me = await currentMember(request, env);
+  if (!me) {
+    if (kind === "ws") return new Response("unauthorized", { status: 401 });
+    return json({ ok: false, error: "unauthorized" }, 401);
+  }
+  if (!env.CHAT) {
+    if (kind === "ws") return new Response("chat not configured", { status: 503 });
+    return json({ ok: false, error: "Chat is not set up yet. The ChatRoom Durable Object needs to be enabled in Cloudflare." }, 503);
+  }
+  const headers = new Headers(request.headers);
+  headers.set("x-m-id", String(me.id));
+  headers.set("x-m-name", me.full_name || "Member");
+  headers.set("x-m-photo", me.avatar_url || "");
+  headers.set("x-m-role", me.effective_role || "member");
+  const target = new URL(request.url);
+  target.pathname = kind === "ws" ? "/ws" : "/history";
+  const fwd = new Request(target.toString(), { method: request.method, headers });
+  const stub = env.CHAT.get(env.CHAT.idFromName("community"));
+  return stub.fetch(fwd);
+}
+
 // Set a member's community rank + ordering weight (super admin only).
 async function appSetRank(request, env) {
   const me = await currentMember(request, env);
@@ -888,6 +912,8 @@ export default {
     if (p === "/api/app/role" && method === "POST") return appSetRole(request, env);
     if (p === "/api/app/review-access" && method === "POST") return appReviewAccess(request, env);
     if (p === "/api/app/rank" && method === "POST") return appSetRank(request, env);
+    if (p === "/api/app/chat/history" && method === "GET") return appChat(request, env, "history");
+    if (p === "/api/app/chat/ws") return appChat(request, env, "ws");
     if (p === "/api/app/applicants" && method === "GET") return appApplicants(request, env);
     if (p === "/api/app/applicants/update" && method === "POST") return appApplicantUpdate(request, env);
     if (p === "/api/app/welcome-preview" && method === "GET") return appWelcomePreview(request, env);
@@ -910,3 +936,68 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// ---- Community chat room (Durable Object, SQLite-backed, hibernatable WS) ----
+export class ChatRoom {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/ws")) {
+      if (request.headers.get("Upgrade") !== "websocket") {
+        return new Response("expected websocket", { status: 426 });
+      }
+      const pair = new WebSocketPair();
+      const client = pair[0], server = pair[1];
+      server.serializeAttachment({
+        mid: request.headers.get("x-m-id") || "",
+        name: request.headers.get("x-m-name") || "Member",
+        photo: request.headers.get("x-m-photo") || "",
+        role: request.headers.get("x-m-role") || "member",
+      });
+      this.state.acceptWebSocket(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    if (url.pathname.endsWith("/history")) {
+      const messages = (await this.state.storage.get("messages")) || [];
+      return new Response(JSON.stringify({ ok: true, messages }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response("not found", { status: 404 });
+  }
+
+  async webSocketMessage(ws, raw) {
+    let data;
+    try { data = JSON.parse(raw); } catch (_) { return; }
+    const text = String(data && data.text || "").replace(/\s+$/, "").slice(0, 2000);
+    if (!text.trim()) return;
+    const att = ws.deserializeAttachment() || {};
+    const msg = {
+      id: crypto.randomUUID(),
+      mid: att.mid || "",
+      name: att.name || "Member",
+      photo: att.photo || "",
+      role: att.role || "member",
+      text,
+      ts: new Date().toISOString(),
+    };
+    let messages = (await this.state.storage.get("messages")) || [];
+    messages.push(msg);
+    if (messages.length > 200) messages = messages.slice(-200);
+    await this.state.storage.put("messages", messages);
+    const out = JSON.stringify({ type: "msg", msg });
+    for (const sock of this.state.getWebSockets()) {
+      try { sock.send(out); } catch (_) { /* ignore dead socket */ }
+    }
+  }
+
+  async webSocketClose(ws) {
+    try { ws.close(); } catch (_) { /* already closed */ }
+  }
+
+  async webSocketError() { /* no-op */ }
+}
