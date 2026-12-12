@@ -472,10 +472,12 @@ async function appUpdateProfile(request, env) {
   const quote = String(body.quote || "").slice(0, 200);
   const avatar = String(body.avatar_url || "").slice(0, 300);
   const skills = String(body.skills || "").slice(0, 600);
-  // Everyone can set photo, bio, skills, quote, social, directory opt-in. The community
-  // tag (e.g. "Brand & Comms Lead") can be set only by staff.
-  await env.DB.prepare("UPDATE members SET bio=?, social_link=?, show_in_directory=?, quote=?, avatar_url=?, skills=? WHERE id=?")
-    .bind(bio, social, show, quote, avatar, skills, me.id).run();
+  // Full name is editable; keep the existing name if a blank value comes in.
+  const name = String(body.full_name || "").trim().slice(0, 80) || me.full_name;
+  // Everyone can set name, photo, bio, skills, quote, social, directory opt-in. The
+  // community tag (e.g. "Brand & Comms Lead") can be set only by staff.
+  await env.DB.prepare("UPDATE members SET full_name=?, bio=?, social_link=?, show_in_directory=?, quote=?, avatar_url=?, skills=? WHERE id=?")
+    .bind(name, bio, social, show, quote, avatar, skills, me.id).run();
   if (isStaff(me.effective_role) && body.tag !== undefined) {
     await env.DB.prepare("UPDATE members SET tag=? WHERE id=?").bind(String(body.tag || "").slice(0, 60), me.id).run();
   }
