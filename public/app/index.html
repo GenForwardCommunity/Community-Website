@@ -977,7 +977,7 @@
     var c=el('div','card');
     var avatarUrl = me.avatar_url || '';
     var idv=el('div','identity'); var avEl=avatar(me.full_name,avatarUrl,64); idv.appendChild(avEl);
-    var lines=el('div','lines'); lines.appendChild(el('div','nm', me.full_name));
+    var lines=el('div','lines'); var nmEl=el('div','nm', me.full_name); lines.appendChild(nmEl);
     var sub=el('div','sub'); sub.textContent=me.email; lines.appendChild(sub);
     var rl=el('div','sub'); rl.style.marginTop='4px'; rl.appendChild(roleChip(me.role)); if(me.tag) rl.appendChild(tagChip(me.tag)); lines.appendChild(rl);
     idv.appendChild(lines); c.appendChild(idv);
@@ -1009,6 +1009,10 @@
 
     c.appendChild(el('div','divider'));
 
+    c.appendChild(el('label',null,'Full name'));
+    c.appendChild(el('div','fieldnote','Shown on your profile, posts and in the directory.'));
+    var nameI=el('input'); nameI.value=me.full_name||''; nameI.maxLength=80; nameI.placeholder='Your name'; c.appendChild(nameI);
+
     var tagI=null;
     if(isStaff()){
       c.appendChild(el('label',null,'Community tag'));
@@ -1035,12 +1039,14 @@
 
     var m=el('div','msg'); var save=el('button','btn','Save profile');
     save.addEventListener('click', async function(){
-      m.className='msg'; m.textContent=''; save.disabled=true; save.textContent='Saving…';
-      var payload={bio:bio.value,social_link:social.value,show_in_directory:1,quote:quote.value,avatar_url:avatarUrl,skills:skills.value};
+      m.className='msg'; m.textContent='';
+      if(!nameI.value.trim()){ m.className='msg err'; m.textContent='Your name cannot be empty.'; nameI.focus(); return; }
+      save.disabled=true; save.textContent='Saving…';
+      var payload={full_name:nameI.value.trim(),bio:bio.value,social_link:social.value,show_in_directory:1,quote:quote.value,avatar_url:avatarUrl,skills:skills.value};
       if(tagI) payload.tag=tagI.value;
       var r=await api('/api/app/profile',{method:'POST',body:JSON.stringify(payload)});
       var j=await r.json().catch(function(){return{};});
-      if(j.ok){ me.bio=bio.value; me.social_link=social.value; me.quote=quote.value; me.avatar_url=avatarUrl; me.skills=skills.value; if(tagI){ me.tag=tagI.value; } paintMe(); m.className='msg ok'; m.textContent='Saved.'; }
+      if(j.ok){ me.full_name=nameI.value.trim(); nmEl.textContent=me.full_name; repaintAv(); me.bio=bio.value; me.social_link=social.value; me.quote=quote.value; me.avatar_url=avatarUrl; me.skills=skills.value; if(tagI){ me.tag=tagI.value; } paintMe(); m.className='msg ok'; m.textContent='Saved.'; }
       else { m.className='msg err'; m.textContent=j.error||'Could not save.'; }
       save.disabled=false; save.textContent='Save profile';
     });
